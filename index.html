@@ -109,6 +109,7 @@ footer a{color:var(--areia)}
     <summary>Ajustes</summary>
     <div class="opts">
       <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
+      <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
       <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
       <label class="row">Avisar quando passar do limite <input type="checkbox" id="oOver" checked></label>
       <label class="row">Avisar radar de semáforo <input type="checkbox" id="oRed"></label>
@@ -128,6 +129,7 @@ footer a{color:var(--areia)}
       <li>Abra no Safari, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Assim ele abre em tela cheia.</li>
       <li>Antes de sair, toque em <b>Iniciar</b> e permita a localização. O toque é o que libera a voz.</li>
       <li><b>Deixe o app aberto e a tela ligada</b> no suporte. O iOS não deixa site nenhum usar o GPS com a tela bloqueada ou com outro app na frente. O app pede para a tela não apagar; se ela apagar, ajuste Ajustes › Tela e Brilho › Bloqueio Automático.</li>
+      <li>Para uma voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> ou outra Premium e escolha em Ajustes › Voz aqui no app.</li>
       <li>A voz sai no fone Bluetooth ou no CarPlay/rádio do carro junto com a música. Se não ouvir nada, tire o iPhone do modo silencioso e use <b>Testar voz</b>.</li>
       <li>Os dados ficam salvos no aparelho e funcionam sem internet. Quando houver internet, o app confere se o Pardal publicou base nova.</li>
     </ol>
@@ -159,9 +161,26 @@ loadOpts(); OPT_IDS.forEach(id=>$(id).addEventListener('change',saveOpts));
 const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:$('oOver').checked, redLight:$('oRed').checked, est:$('oEst').checked, tol:+$('oTol').value, farMin:+$('oFar').value, farSec:22 });
 
 /* ---------- voz ---------- */
+/* Escolha da voz. No iOS a lista de vozes chega atrasada (às vezes só depois do 1º toque)
+ * e o idioma pode vir como "pt_BR"; sem uma voz escolhida, o iPhone usa a voz padrão do sistema. */
 let voice = null;
-function pickVoice(){ const vs = speechSynthesis.getVoices(); voice = vs.find(v=>v.lang==='pt-BR' && /Luciana|Felipe/i.test(v.name)) || vs.find(v=>v.lang==='pt-BR') || vs.find(v=>/^pt/.test(v.lang)) || null; }
-if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const normLang = v => (v.lang||'').replace('_','-').toLowerCase();
+function ptVoices(){ return speechSynthesis.getVoices().filter(v=>normLang(v).startsWith('pt')); }
+function pickVoice(){
+  const vs = ptVoices(); if (!vs.length) return;
+  let saved = null; try{ saved = localStorage.getItem('radar-sp-voice'); }catch(e){}
+  const br = vs.filter(v=>normLang(v)==='pt-br');
+  voice = vs.find(v=>v.voiceURI===saved) || br.find(v=>/premium|enhanced|aprimorad/i.test(v.name+v.voiceURI)) || br.find(v=>/Luciana|Felipe/i.test(v.name)) || br[0] || vs[0];
+  const sel = $('oVoz'); sel.innerHTML = '';
+  vs.sort((a,b)=>(normLang(b)==='pt-br')-(normLang(a)==='pt-br') || a.name.localeCompare(b.name)).forEach(v=>{
+    const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = v.name + (normLang(v)==='pt-br' ? '' : ' ('+v.lang+')'); sel.append(o); });
+  sel.value = voice.voiceURI;
+}
+if ('speechSynthesis' in window){
+  pickVoice(); speechSynthesis.onvoiceschanged = pickVoice;
+  let tries = 0; const t = setInterval(()=>{ if (voice || ++tries>20) clearInterval(t); else pickVoice(); }, 500);
+}
+$('oVoz').addEventListener('change', e=>{ voice = ptVoices().find(v=>v.voiceURI===e.target.value) || voice; try{ localStorage.setItem('radar-sp-voice', e.target.value); }catch(x){} say('Radar em 500 metros. Limite 60.',1); });
 let actx = null;
 function chime(level){
   try{ if(!actx) return; const t=actx.currentTime, o=actx.createOscillator(), g=actx.createGain();
@@ -172,7 +191,8 @@ function chime(level){
 function say(text, level){
   if (!opt().voice || !('speechSynthesis' in window)) return;
   chime(level||1);
-  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice) u.voice=voice; u.rate=1.05; u.volume=1;
+  if (!voice) pickVoice();
+  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice){ u.voice=voice; u.lang=voice.lang; } u.rate=1.05; u.volume=1;
   if (level>1) speechSynthesis.cancel(); // aviso urgente passa na frente
   setTimeout(()=>speechSynthesis.speak(u), 300);
 }
@@ -339,7 +359,7 @@ $('sim').addEventListener('click', ()=>{
   }, 1000) };
   $('sim').textContent='Parar'; say('Simulação: indo até um radar de '+R.lim[best]+' quilômetros por hora.',1);
 });
-$('testVoice').addEventListener('click', ()=>{ unlockAudio(); say('Radar em 500 metros. Limite 60.', 1); });
+$('testVoice').addEventListener('click', ()=>{ unlockAudio(); pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
 $('refresh').addEventListener('click', ()=>loadData(true));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
