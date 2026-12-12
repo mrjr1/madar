@@ -1,7 +1,7 @@
 /* Conteúdo BOALI · Boali & co — Radar SP
  * Service worker: guarda o app no aparelho para abrir sem internet.
  * Os dados dos radares ficam no cache "radar-sp-data", cuidado pela própria página. */
-const V = 'radar-sp-app-v7';
+const V = 'radar-sp-app-v8';
 const SHELL = ['./', 'index.html', 'core.js', 'worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

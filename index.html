@@ -3,7 +3,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Radar SP</title>
 <meta name="description" content="Avisos por voz de radares e limites de velocidade nas vias de São Paulo, com dados abertos do projeto Pardal.">
 <meta name="theme-color" content="#15191E">
@@ -17,7 +17,7 @@
 <style>
 :root{--red:#D7261E;--amber:#F5A623;--paper:#F4F4F2;--asphalt:#15191E;--muted:#A9B0B8;--green:#2FA36B;--blue:#2F6FDE;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;touch-action:manipulation}
 body{margin:0;background:var(--asphalt);color:var(--paper);font:500 16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-user-select:none;user-select:none;
  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 button,select,input{font:inherit}
@@ -172,11 +172,11 @@ const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:
  * No app nativo (Capacitor) a voz é a do iOS (AVSpeechSynthesizer), que fala com a tela bloqueada.
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
-const TTS = NATIVE ? CAP.registerPlugin('TextToSpeech') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
+const VOICE = NATIVE ? CAP.registerPlugin('VoiceAlert') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
 async function loadVoices(){
-  if (NATIVE){ try{ const r = await TTS.getSupportedVoices(); return r.voices.map((v,i)=>({ id:String(i), idx:i, name:v.name, lang:v.lang, uri:v.voiceURI||'' })); }catch(e){ return []; } }
+  if (NATIVE){ try{ const r = await VOICE.voices(); return r.voices.map(v=>({ id:v.id, name:v.name, lang:v.lang, uri: v.quality>=3 ? 'premium' : v.quality===2 ? 'enhanced' : v.id })); }catch(e){ return []; } }
   return 'speechSynthesis' in window ? speechSynthesis.getVoices().map(v=>({ id:v.voiceURI, v, name:v.name, lang:v.lang, uri:v.voiceURI })) : [];
 }
 async function pickVoice(){
@@ -206,7 +206,8 @@ function chime(level){
 function say(text, level){
   if (!opt().voice) return;
   if (NATIVE){
-    TTS.speak({ text, lang: voice ? voice.lang : 'pt-BR', voice: voice ? voice.idx : undefined, rate: 1.0, category: 'playback', queueStrategy: level>1 ? 0 : 1 }).catch(()=>{});
+    if (document.hidden) bgStats.says++;
+    VOICE.speak({ text, voice: voice ? voice.id : undefined, rate: 1.05, flush: level>1 }).catch(()=>{});
     return;
   }
   if (!('speechSynthesis' in window)) return;
@@ -296,7 +297,9 @@ async function loadData(force){
 }
 
 /* ---------- GPS ---------- */
+const bgStats = { fixes:0, says:0 };
 function onPos(p){
+  if (document.hidden) bgStats.fixes++;
   const c = p.coords, now = p.timestamp || Date.now();
   let speed = c.speed!=null && c.speed>=0 ? c.speed : null;
   let h = c.heading!=null && !isNaN(c.heading) && c.heading>=0 && (speed==null||speed>1.5) ? c.heading : null;
@@ -364,6 +367,10 @@ function tick(){
 /* ---------- tela ligada ---------- */
 async function keepAwake(){ try{ if ('wakeLock' in navigator && document.visibilityState==='visible') wake = await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange', ()=>{
+  if (NATIVE && (watchId!=null||sim)){
+    if (document.hidden){ bgStats.fixes=0; bgStats.says=0; }
+    else { showBanner(`Em segundo plano: ${bgStats.fixes} leituras de GPS e ${bgStats.says} avisos de voz.`); setTimeout(()=>showBanner(''),10000); }
+  }
   if (!NATIVE && document.visibilityState==='visible' && (watchId!=null||sim)){ keepAwake(); lastFix=null;
     showBanner('O app ficou em segundo plano: os avisos pararam nesse tempo. Mantenha-o aberto na tela.'); setTimeout(()=>showBanner(''),8000); }
 });
@@ -371,7 +378,7 @@ document.addEventListener('visibilitychange', ()=>{
 /* ---------- iniciar / parar ---------- */
 function stopAll(){
   if (watchId!=null){ if (NATIVE) BGEO.removeWatcher({ id: watchId }).catch(()=>{}); else navigator.geolocation.clearWatch(watchId); } watchId=null;
-  if (sim){ clearInterval(sim.t); sim=null; }
+  if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
@@ -405,23 +412,32 @@ $('sim').addEventListener('click', ()=>{
   if (sim){ stopAll(); return; }
   if (!R){ showBanner('Espere a base de radares terminar de carregar.'); return; }
   stopAll(); unlockAudio(); alertState.clear();
-  const used = new Set(); let cur = -1, s = 0, v = 0, h = 0, n = 0;
+  const used = new Set(); let cur = -1, s = 0, v = 0, h = 0, n = 0, last = Date.now();
   const next = () => {
     cur = simPick(fix || { lat:-23.5614, lng:-46.6559 }, used); if (cur<0) return false;
     used.add(cur); n++; h = R.dir[cur]; s = 650; v = (R.lim[cur] + 15) / 3.6; alertState.clear(); curLim = null; return true;
   };
   if (!next()) return;
-  sim = { t: setInterval(()=>{
-    s -= v; // cada passo = 1 s de viagem, a cada 0,5 s
+  const step = () => {
+    if (!sim) return;
+    const now = Date.now(), dt = Math.min(3, (now - last) / 1000) * 2; last = now; // tempo em 2x
+    s -= v * dt;
     if (s < -80){ if (n>=10 || !next()){ stopAll(); say('Fim da simulação.',1); return; } }
     const p = Core.offset(R.lat[cur], R.lng[cur], h, -s);
     fix = { lat:p[0], lng:p[1], heading:h, speed:v, moving:true, accurate:true, acc:5 }; tick();
-  }, 500) };
+  };
+  sim = { t: setInterval(step, 500), wid: null };
+  // No app: o iOS pausa os timers em segundo plano; as leituras do GPS acordam o app e fazem a simulação andar
+  if (NATIVE) BGEO.addWatcher({ backgroundMessage: 'Simulação do Radar SP.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: true, distanceFilter: 0 },
+    () => { if (document.hidden) bgStats.fixes++; step(); }).then(id => { if (sim) sim.wid = id; else BGEO.removeWatcher({ id }).catch(()=>{}); });
   $('sim').textContent='Parar'; say('Simulação ligada. Vou passar por 10 radares.',1);
 });
 $('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
 $('refresh').addEventListener('click', ()=>loadData(true));
 
+// sem zoom por gesto de pinça ou dois toques
+['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev, e=>e.preventDefault(), { passive:false }));
+let lastTouch = 0; document.addEventListener('touchend', e=>{ const t=Date.now(); if (t-lastTouch<350 && !e.target.closest('select,input')) e.preventDefault(); lastTouch=t; }, { passive:false });
 if (NATIVE){ document.body.classList.add('native'); }
 else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 loadData(false);

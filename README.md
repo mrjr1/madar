@@ -20,7 +20,7 @@ Settings › Pages › Source: *Deploy from a branch* › Branch `main`, pasta `
 
 O mesmo app empacotado com [Capacitor](https://capacitorjs.com) 9. No iPhone ele usa:
 - **GPS em segundo plano** (`@capacitor-community/background-geolocation`, modo `location`): os avisos continuam com a tela bloqueada ou com outro app na frente.
-- **Voz nativa do iOS** (`@capacitor-community/text-to-speech`, modo `audio`): fala por cima da música, abaixando o volume dela.
+- **Voz nativa do iOS** (plugin próprio `VoiceAlert`, em `ios/App/App/CapacitorView.swift`, modo `audio`): fala com a tela bloqueada, por cima da música, abaixando o volume dela.
 - Uma cópia da base dentro do app, para funcionar sem internet desde o primeiro uso; com internet, ele busca a base mais nova (radares no Pardal, trechos em `https://mrjr1.github.io/madar/data/`).
 
 ### Instalar no seu iPhone com Apple ID grátis (sem conta paga)

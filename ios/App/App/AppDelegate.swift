@@ -6,7 +6,7 @@ import AVFoundation
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Avisos de voz com a tela bloqueada e por cima da música (abaixa o volume dela enquanto fala).
-        // A sessão só fica ativa enquanto a voz fala, então a música não fica abaixada o tempo todo.
+        // A sessão só fica ativa enquanto a voz fala (ver VoiceAlertPlugin em CapacitorView.swift).
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
         return true
     }
