@@ -721,24 +721,33 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         return MKOverlayRenderer(overlay: overlay)
     }
 
-    /// radars: [{ lat, lng, kind (0 fixo, 1 trecho, 2 semáforo), lim }] — troca todos os marcadores de radar.
+    /// radars: [{ lat, lng, kind (0 fixo, 1 trecho, 2 semáforo), lim }] — a lista completa dos radares a mostrar.
+    /// Só tira os que saíram e põe os novos: quem continua fica como está, para o balão aberto num radar não sumir a cada atualização.
     @objc func setRadars(_ call: CAPPluginCall) {
         let list = call.getArray("radars")?.compactMap { $0 as? [String: Any] } ?? []
         DispatchQueue.main.async {
             guard let m = self.map else { call.resolve(); return }
-            m.removeAnnotations(self.radars)
-            var pins: [RadarPin] = []
+            var old: [String: RadarPin] = [:]
+            for p in self.radars { old[p.key] = p }
+            var seen = Set<String>(), keep: [RadarPin] = [], add: [RadarPin] = []
             for r in list {
                 guard let la = (r["lat"] as? NSNumber)?.doubleValue, let lo = (r["lng"] as? NSNumber)?.doubleValue else { continue }
+                let kind = (r["kind"] as? NSNumber)?.intValue ?? 0, lim = (r["lim"] as? NSNumber)?.intValue ?? 0
+                let key = "\(la),\(lo),\(kind),\(lim)"
+                if seen.contains(key) { continue }
+                seen.insert(key)
+                if let p = old[key] { keep.append(p); continue }
                 let p = RadarPin()
+                p.key = key
                 p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
-                p.kind = (r["kind"] as? NSNumber)?.intValue ?? 0
-                p.lim = (r["lim"] as? NSNumber)?.intValue ?? 0
-                p.title = (p.kind == 1 ? "Radar de trecho" : p.kind == 2 ? "Radar de semáforo" : "Radar") + (p.lim > 0 ? " · \(p.lim) km/h" : "")
-                pins.append(p)
+                p.kind = kind
+                p.lim = lim
+                p.title = (kind == 1 ? "Radar de trecho" : kind == 2 ? "Radar de semáforo" : "Radar") + (lim > 0 ? " · \(lim) km/h" : " · limite não informado")
+                add.append(p)
             }
-            self.radars = pins
-            m.addAnnotations(pins)
+            m.removeAnnotations(self.radars.filter { !seen.contains($0.key) })
+            m.addAnnotations(add)
+            self.radars = keep + add
             call.resolve()
         }
     }
@@ -748,18 +757,26 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         let list = call.getArray("limits")?.compactMap { $0 as? [String: Any] } ?? []
         DispatchQueue.main.async {
             guard let m = self.map else { call.resolve(); return }
-            m.removeAnnotations(self.limits)
-            var pins: [LimitPin] = []
+            var old: [String: LimitPin] = [:]
+            for p in self.limits { old[p.key] = p }
+            var seen = Set<String>(), keep: [LimitPin] = [], add: [LimitPin] = []
             for r in list {
                 guard let la = (r["lat"] as? NSNumber)?.doubleValue, let lo = (r["lng"] as? NSNumber)?.doubleValue else { continue }
+                let lim = (r["lim"] as? NSNumber)?.intValue ?? 0
+                let key = "\(la),\(lo),\(lim)"
+                if seen.contains(key) { continue }
+                seen.insert(key)
+                if let p = old[key] { keep.append(p); continue }
                 let p = LimitPin()
+                p.key = key
                 p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
-                p.lim = (r["lim"] as? NSNumber)?.intValue ?? 0
-                p.title = "Limite passa a \(p.lim) km/h"
-                pins.append(p)
+                p.lim = lim
+                p.title = "Limite passa a \(lim) km/h"
+                add.append(p)
             }
-            self.limits = pins
-            m.addAnnotations(pins)
+            m.removeAnnotations(self.limits.filter { !seen.contains($0.key) })
+            m.addAnnotations(add)
+            self.limits = keep + add
             call.resolve()
         }
     }
@@ -819,11 +836,13 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
 
 /// Marcador de radar no mapa: vermelho (fixo), laranja (trecho) ou roxo (semáforo), com o limite dentro.
 class RadarPin: MKPointAnnotation {
+    var key = ""
     var kind = 0
     var lim = 0
 }
 
 /// Placa de troca de limite ao longo da rota.
 class LimitPin: MKPointAnnotation {
+    var key = ""
     var lim = 0
 }

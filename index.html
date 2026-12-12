@@ -162,6 +162,12 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .stats span{color:var(--muted)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 0 10px}
 .two .btn{min-height:48px;font-size:15px}
+.legend>div{display:flex;align-items:center;gap:14px;min-height:60px;padding:6px 0}
+.legend p{margin:0;flex:1;font-size:13.5px;line-height:1.35;color:var(--muted)}
+.legend p b{display:block;font-size:16px;color:var(--paper)}
+.lg{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:15px;color:#fff}
+.lg.sg{background:#F4F4F2;border:5px solid #D7261E;color:#15191E;font-size:13px}
+.lg.ln{height:8px;border-radius:8px}
 body.native .onlyWeb,body:not(.native) .onlyNative{display:none!important}
 /* ---------- Tema Liquid Glass (Conteúdo BOALI · Boali & co) ----------
  * Vidro translúcido no estilo do iOS 26: fundo colorido, painéis que desfocam e saturam o que
@@ -332,6 +338,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <button class="mi" type="button" data-page="pgLook"><i><svg class="ico"><use href="#i-look"/></svg></i><div><b>Aparência</b><small>Tema e fundo</small></div><em>›</em></button>
     <hr>
     <button class="mi" type="button" id="sim"><i><svg class="ico"><use href="#i-play"/></svg></i><div><b id="simT">Simular</b><small>Testar os avisos sem sair do lugar</small></div></button>
+    <button class="mi onlyNative" type="button" data-page="pgLegend"><i><svg class="ico"><use href="#i-info"/></svg></i><div><b>Legenda do mapa</b><small>O que é cada marcador</small></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgHelp"><i><svg class="ico"><use href="#i-help"/></svg></i><div><b>Como usar</b></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgAbout"><i><svg class="ico"><use href="#i-info"/></svg></i><div><b>Sobre os dados</b></div><em>›</em></button>
   </nav>
@@ -454,6 +461,20 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <li>Os dados ficam salvos no aparelho e funcionam sem internet. Quando houver internet, o app confere se o Pardal publicou base nova.</li>
     </ol>
   </div>
+</section>
+
+<section class="page" id="pgLegend">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Legenda do mapa</h2></header>
+  <div class="pbody"><div class="legend">
+    <div><i class="lg" style="background:#FF3B30">50</i><p><b>Radar fixo</b>O número é o limite fiscalizado.</p></div>
+    <div><i class="lg" style="background:#FF9500">70</i><p><b>Radar de trecho</b>Mede a velocidade média entre dois pontos.</p></div>
+    <div><i class="lg" style="background:#AF52DE">50</i><p><b>Radar de semáforo</b>Avanço de sinal e, quando tem número, velocidade. Só aparece com "Avisar radar de semáforo" ligado em Voz e avisos.</p></div>
+    <div><i class="lg" style="background:#FF3B30">!</i><p><b>Radar sem limite informado</b>A base não traz o limite deste radar.</p></div>
+    <div><i class="lg sg">50</i><p><b>Troca de limite</b>Placa branca com aro vermelho: ponto da rota em que o limite da via passa a ser esse.</p></div>
+    <div><i class="lg ln" style="background:#0A84FF"></i><p><b>Rota</b>Linha azul grossa até o destino.</p></div>
+    <div><i class="lg ln" style="background:linear-gradient(90deg,#F5A623 50%,#D7261E 50%)"></i><p><b>Trânsito</b>Trechos amarelos (lento) e vermelhos (parado) nas ruas vêm do Apple Maps.</p></div>
+    <p class="help">Toque num marcador para ver o tipo, o limite e a distância até ele.</p>
+  </div></div>
 </section>
 
 <section class="page" id="pgAbout">
@@ -1006,7 +1027,7 @@ function navTick(){
     else if (!o.far && p.distTo<=far){ o.far = 1; if (p.distTo>near*2) say('Em '+Core.roundM(p.distTo)+', '+lc(m.text)+'.', 1); }
   }
   const eta = new Date(Date.now() + (nav.total>0 ? nav.time*p.remain/nav.total : 0)*1000), re = offN>=4;
-  $('navBox').hidden = false; $('navArw').textContent = re ? '…' : arw(m.icon); $('navDist').textContent = re ? 'Recalculando' : fmtD(p.distTo); $('navTxt').textContent = m.text;
+  $('navBox').hidden = false; $('navArw').textContent = re ? '…' : arw(m.icon); $('navDist').textContent = re ? 'Recalculando' : p.distTo<5 ? 'Agora' : fmtD(p.distTo); $('navTxt').textContent = m.text;
   $('etaBox').hidden = false; $('etaT').textContent = 'Chegada '+eta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   $('etaS').textContent = `${navDest.name} · ${fmtD(p.remain)} · ${durTxt(Math.max(60, (eta-Date.now())/1000))}`;
   if (re) return { icon: Core.Tripper.REROUTE, dist:0, wait:true };
