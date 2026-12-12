@@ -79,6 +79,11 @@ input[type=search],input[type=text]{-webkit-user-select:text;user-select:text}
 #mapSlot{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;height:38vh;border-radius:22px;background:rgba(255,250,229,.08);pointer-events:none}
 body.map #mapSlot{display:block}
 body.map .app{padding-top:calc(38vh + 20px)}
+body.map .speed b{font-size:clamp(56px,18vw,88px)}
+body.map .sign{width:min(30vw,132px);border-width:clamp(9px,3vw,14px)}
+body.map .sign b{font-size:clamp(36px,11.5vw,60px)}
+body.map .sign small{font-size:11px}
+label.row input[type=range]{flex:0 1 55%;min-height:32px;accent-color:var(--red)}
 .irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
 .star{width:48px;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--amber);font-size:22px;cursor:pointer}
 .lhead{font-size:13px;color:var(--muted);margin:6px 2px 0}
@@ -105,14 +110,22 @@ body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
  * está atrás (backdrop-filter), borda de luz (reflexo especular) e cantos em cápsula.
  * Feito só com CSS para rodar leve no Safari/WKWebView. A placa de limite continua sólida para leitura rápida. */
 html[data-theme=glass]{--glass:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.22);--rim:rgba(255,255,255,.28);--muted:#C3CAD6}
-html[data-theme=glass] body{background:#0A0F1F}
-html[data-theme=glass] body::before{content:'';position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+html[data-theme=glass] body{background:var(--gbase,#0B0D11)}
+/* Fundo do vidro: escolhido em Ajustes (data-glassbg) e com intensidade ajustável (--gop). Padrão: grafite, sóbrio. */
+html[data-theme=glass] body::before{content:'';position:fixed;inset:-10%;z-index:-1;pointer-events:none;opacity:var(--gop,.6);
+ background:radial-gradient(60% 40% at 20% 0%,rgba(150,165,190,.5),transparent 70%),radial-gradient(55% 40% at 90% 100%,rgba(110,125,150,.4),transparent 70%)}
+html[data-theme=glass][data-glassbg=preto]{--gbase:#000}
+html[data-theme=glass][data-glassbg=preto] body::before{background:none}
+html[data-theme=glass][data-glassbg=azul]{--gbase:#070B16}
+html[data-theme=glass][data-glassbg=azul] body::before{background:radial-gradient(60% 42% at 20% 0%,rgba(47,111,222,.7),transparent 70%),radial-gradient(55% 40% at 90% 100%,rgba(30,70,160,.6),transparent 70%)}
+html[data-theme=glass][data-glassbg=aurora]{--gbase:#0A0F1F}
+html[data-theme=glass][data-glassbg=aurora] body::before{
  background:radial-gradient(38% 30% at 18% 14%,rgba(215,38,30,.75),transparent 70%),
   radial-gradient(42% 34% at 88% 30%,rgba(47,111,222,.8),transparent 70%),
   radial-gradient(40% 30% at 22% 72%,rgba(245,166,35,.55),transparent 70%),
   radial-gradient(46% 36% at 80% 88%,rgba(140,70,220,.6),transparent 70%),
   linear-gradient(160deg,#121A33,#0A0F1F 60%,#151024)}
-html[data-theme=glass] :is(.pill,.next,.btn,details,.banner,.bar,label.row select),html[data-theme=glass] label.row input[id]:not([type=checkbox]){
+html[data-theme=glass] :is(.pill,.next,.btn,details,.banner,.bar,label.row select,.navc,.item,.chip,.star,.dest input),html[data-theme=glass] label.row input[id]:not([type=checkbox]){
  background:linear-gradient(140deg,var(--glass-hi),var(--glass) 45%,rgba(255,255,255,.06));
  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
  border:1px solid var(--rim);
@@ -136,11 +149,20 @@ html[data-theme=glass] .bar{height:8px;border-radius:8px}
 html[data-theme=glass] label.row select,html[data-theme=glass] label.row input[id]:not([type=checkbox]){color:var(--paper)!important;border-radius:99px!important;padding:6px 14px!important}
 html[data-theme=glass] label.row select option{color:#15191E}
 html[data-theme=glass] .speed b{text-shadow:0 2px 18px rgba(0,0,0,.45)}
+html[data-theme=glass] .navc{border-radius:30px;background:linear-gradient(140deg,rgba(80,140,250,.8),rgba(47,111,222,.5))}
+html[data-theme=glass] .dest input{border-radius:99px;color:var(--paper)}
+html[data-theme=glass] .dest input::placeholder{color:var(--muted)}
+html[data-theme=glass] :is(.item,.star){border-radius:20px}
+html[data-theme=glass] details details{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme=glass] input[type=range]{accent-color:var(--paper)}
+html:not([data-theme=glass]) .onlyGlass{display:none}
 html[data-theme=glass] .sign{box-shadow:inset 0 2px 6px rgba(0,0,0,.18),0 0 0 1px rgba(255,255,255,.35),0 12px 34px rgba(0,0,0,.45)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>/* Conteúdo BOALI · Boali & co — aplica o tema salvo antes de desenhar a tela */
-try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentElement.dataset.theme='glass'; document.querySelector('meta[name=theme-color]').content='#0A0F1F'; } }catch(e){}</script>
+try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.documentElement, b=localStorage.getItem('radar-sp-glassbg')||'grafite', k=localStorage.getItem('radar-sp-glassop');
+  h.dataset.theme='glass'; h.dataset.glassbg=b; if (k!=null) h.style.setProperty('--gop', k/100);
+  document.querySelector('meta[name=theme-color]').content={preto:'#000000',azul:'#070B16',aurora:'#0A0F1F'}[b]||'#0B0D11'; } }catch(e){}</script>
 </head>
 <body>
 <div id="mapSlot" aria-hidden="true"></div>
@@ -201,6 +223,9 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentEle
     <div class="opts">
       <label class="row">Tema
         <select id="oTheme"><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
+      <label class="row onlyGlass">Fundo do vidro
+        <select id="oGlassBg"><option value="grafite">Grafite (sóbrio)</option><option value="preto">Preto liso</option><option value="azul">Azul escuro</option><option value="aurora">Colorido</option></select></label>
+      <label class="row onlyGlass">Intensidade do fundo <input type="range" id="oGlassOp" min="0" max="100" step="5" value="60"></label>
       <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
       <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
       <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
@@ -292,10 +317,21 @@ loadOpts(); OPT_IDS.forEach(id=>$(id).addEventListener('change',saveOpts));
 const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:$('oOver').checked, redLight:$('oRed').checked, est:$('oEst').checked, tol:+$('oTol').value, farMin:+$('oFar').value, farSec:22 });
 
 /* ---------- tema ---------- */
-function applyTheme(t){ const g = t==='glass'; if (g) document.documentElement.dataset.theme='glass'; else delete document.documentElement.dataset.theme;
-  document.querySelector('meta[name=theme-color]').content = g ? '#0A0F1F' : '#15191E'; }
-try{ $('oTheme').value = localStorage.getItem('radar-sp-theme')==='glass' ? 'glass' : 'neutro'; }catch(e){}
-$('oTheme').addEventListener('change', e=>{ applyTheme(e.target.value); try{ localStorage.setItem('radar-sp-theme', e.target.value); }catch(x){} });
+const GLASS_BASE = { grafite:'#0B0D11', preto:'#000000', azul:'#070B16', aurora:'#0A0F1F' };
+function applyTheme(){
+  const h = document.documentElement, g = $('oTheme').value==='glass', b = GLASS_BASE[$('oGlassBg').value] ? $('oGlassBg').value : 'grafite';
+  if (g){ h.dataset.theme='glass'; h.dataset.glassbg=b; h.style.setProperty('--gop', $('oGlassOp').value/100); }
+  else { delete h.dataset.theme; delete h.dataset.glassbg; h.style.removeProperty('--gop'); }
+  $('oGlassOp').disabled = b==='preto'; // preto liso não tem luz de fundo para regular
+  document.querySelector('meta[name=theme-color]').content = g ? GLASS_BASE[b] : '#15191E';
+}
+try{ $('oTheme').value = localStorage.getItem('radar-sp-theme')==='glass' ? 'glass' : 'neutro';
+  $('oGlassBg').value = localStorage.getItem('radar-sp-glassbg') || 'grafite'; if (!$('oGlassBg').value) $('oGlassBg').value = 'grafite';
+  const k = localStorage.getItem('radar-sp-glassop'); if (k!=null) $('oGlassOp').value = k; }catch(e){}
+applyTheme();
+const saveTheme = () => { applyTheme(); try{ localStorage.setItem('radar-sp-theme', $('oTheme').value); localStorage.setItem('radar-sp-glassbg', $('oGlassBg').value); localStorage.setItem('radar-sp-glassop', $('oGlassOp').value); }catch(x){} };
+$('oTheme').addEventListener('change', saveTheme); $('oGlassBg').addEventListener('change', saveTheme);
+$('oGlassOp').addEventListener('input', applyTheme); $('oGlassOp').addEventListener('change', saveTheme);
 
 /* ---------- voz ----------
  * No app nativo (Capacitor) a voz é a do iOS (AVSpeechSynthesizer), que fala com a tela bloqueada.
