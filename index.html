@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<!-- Conteúdo BOALI · Boali & co — Radar SP: alertas de radar e limite de velocidade por voz -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Radar SP</title>
+<meta name="description" content="Avisos por voz de radares e limites de velocidade nas vias de São Paulo, com dados abertos do projeto Pardal.">
+<meta name="theme-color" content="#8B4E3B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radar SP">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--borange:#F7582E;--caju:#FF8C3B;--areia:#FFFAE5;--cacau:#8B4E3B;--telha:#D6D1B5;--horta:#047A54;--avocado:#8CC850;--amora:#3D358A;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--cacau);color:var(--areia);font:500 16px/1.45 Montserrat,system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select,input{font:inherit}
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:12px 16px 20px;gap:14px}
+header{display:flex;align-items:center;gap:10px}
+header img{height:26px;width:auto}
+header h1{font-size:18px;margin:0;font-weight:700;flex:1}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,250,229,.14)}
+.pill.ok{background:var(--horta)}.pill.warn{background:var(--borange)}
+.dash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
+.speed{text-align:center}
+.speed b{display:block;font-size:clamp(72px,26vw,128px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.speed span{font-size:14px;opacity:.85}
+.sign{justify-self:center;width:min(42vw,190px);aspect-ratio:1;border-radius:50%;background:var(--areia);border:clamp(12px,4.2vw,20px) solid var(--borange);display:grid;place-items:center;color:var(--cacau);text-align:center}
+.sign b{font-size:clamp(48px,16vw,84px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.sign small{display:block;font-size:12px;margin-top:-4px;color:var(--cacau)}
+.sign.none b{font-size:34px;color:var(--telha)}
+body.over .speed b{color:var(--caju)}
+body.over .sign{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{border-color:var(--caju)}}
+.next{background:var(--areia);color:var(--cacau);border-radius:22px;padding:16px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;min-height:96px}
+.next .ic{width:56px;height:56px;border-radius:16px;background:var(--borange);display:grid;place-items:center}
+.next .ic svg{width:34px;height:34px}
+.next h2{margin:0;font-size:20px;line-height:1.15}
+.next p{margin:2px 0 0;font-size:14px;color:var(--cacau)}
+.next .d{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.next .d small{display:block;font-size:13px;font-weight:500;color:var(--cacau)}
+.next.idle{background:rgba(255,250,229,.12);color:var(--areia)}
+.next.idle .ic{background:var(--horta)}.next.idle p,.next.idle .d small{color:var(--telha)}
+.next.hot{background:var(--borange);color:var(--areia)}.next.hot .ic{background:var(--areia)}.next.hot .ic svg{color:var(--borange)}.next.hot p,.next.hot .d small{color:var(--areia)}
+.cta{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.btn{min-height:56px;border:0;border-radius:16px;background:var(--borange);color:var(--areia);font-weight:700;font-size:18px;cursor:pointer}
+.btn.alt{background:rgba(255,250,229,.14);font-size:15px}
+.btn.stop{background:var(--amora)}
+.btn:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--caju);outline-offset:2px}
+.status{font-size:13px;line-height:1.5;color:var(--telha);display:flex;flex-wrap:wrap;gap:4px 14px}
+.bar{height:6px;border-radius:6px;background:rgba(255,250,229,.15);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--caju);transition:width .2s}
+.banner{background:var(--amora);border-radius:14px;padding:12px 14px;font-size:14px}
+.banner[hidden]{display:none}
+details{background:rgba(255,250,229,.08);border-radius:16px;padding:4px 14px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.opts{display:grid;gap:4px;padding-bottom:10px}
+label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:15px}
+label.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--borange)}
+label.row select{font-size:16px;background:var(--areia);color:var(--cacau);border:0;border-radius:10px;padding:6px 10px}
+.help{font-size:14px;line-height:1.55;color:var(--areia);padding-bottom:10px}
+.help li{margin-bottom:6px}
+footer{font-size:12px;color:var(--telha);line-height:1.5;margin-top:auto}
+footer a{color:var(--areia)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <img src="https://cdn-boali.s3.us-east-1.amazonaws.com/claude/images/Logo+P1.png" alt="Boali" onerror="this.remove()">
+    <h1>Radar SP</h1>
+    <span class="pill" id="gpsPill">GPS desligado</span>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <section class="dash" aria-live="polite">
+    <div class="speed"><b id="spd">–</b><span>km/h</span></div>
+    <div class="sign none" id="sign"><div><b id="lim">?</b><small id="limSrc">limite da via</small></div></div>
+  </section>
+
+  <section class="next idle" id="next">
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="12" height="9" rx="2"/><circle cx="10" cy="10.5" r="2.5"/><path d="M16 9l4-2v8l-4-2M10 15v5M7 20h6"/></svg></div>
+    <div><h2 id="nTitle">Nenhum radar à frente</h2><p id="nSub">Toque em Iniciar para ligar os avisos</p></div>
+    <div class="d" id="nDist"></div>
+  </section>
+
+  <div class="cta">
+    <button class="btn" id="go">Iniciar</button>
+    <button class="btn alt" id="sim">Simular</button>
+  </div>
+
+  <div>
+    <div class="bar" id="bar" hidden><i id="barI"></i></div>
+    <div class="status"><span id="dataInfo">Carregando dados…</span><span id="gpsInfo"></span></div>
+  </div>
+
+  <details>
+    <summary>Ajustes</summary>
+    <div class="opts">
+      <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
+      <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
+      <label class="row">Avisar quando passar do limite <input type="checkbox" id="oOver" checked></label>
+      <label class="row">Avisar radar de semáforo <input type="checkbox" id="oRed"></label>
+      <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
+      <label class="row">Tolerância acima do limite
+        <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
+      <label class="row">Primeiro aviso de radar
+        <select id="oFar"><option value="300">300 m</option><option value="500" selected>500 m</option><option value="800">800 m</option></select></label>
+      <button class="btn alt" id="testVoice" type="button">Testar voz no fone</button>
+      <button class="btn alt" id="refresh" type="button">Atualizar base de radares</button>
+    </div>
+  </details>
+
+  <details>
+    <summary>Como usar no iPhone</summary>
+    <ol class="help">
+      <li>Abra no Safari, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Assim ele abre em tela cheia.</li>
+      <li>Antes de sair, toque em <b>Iniciar</b> e permita a localização. O toque é o que libera a voz.</li>
+      <li><b>Deixe o app aberto e a tela ligada</b> no suporte. O iOS não deixa site nenhum usar o GPS com a tela bloqueada ou com outro app na frente. O app pede para a tela não apagar; se ela apagar, ajuste Ajustes › Tela e Brilho › Bloqueio Automático.</li>
+      <li>A voz sai no fone Bluetooth ou no CarPlay/rádio do carro junto com a música. Se não ouvir nada, tire o iPhone do modo silencioso e use <b>Testar voz</b>.</li>
+      <li>Os dados ficam salvos no aparelho e funcionam sem internet. Quando houver internet, o app confere se o Pardal publicou base nova.</li>
+    </ol>
+  </details>
+
+  <footer>
+    Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.<br>Boali &amp; co
+  </footer>
+</div>
+
+<script src="core.js"></script>
+<script>
+/* Conteúdo BOALI · Boali & co — Radar SP (lógica da página) */
+{
+const RAW = 'https://raw.githubusercontent.com/murkiriel/pardal/HEAD/';
+const FILES = { radars: 'estados/SP/radares.csv' };
+const $ = id => document.getElementById(id);
+let R = null, S = null, watchId = null, wake = null, sim = null;
+let fix = null, lastFix = null, heading = null, curLim = null, limHold = null, limTravel = 0;
+let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
+const alertState = new Map();
+
+/* ---------- ajustes ---------- */
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar'];
+function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
+  OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
+function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
+loadOpts(); OPT_IDS.forEach(id=>$(id).addEventListener('change',saveOpts));
+const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:$('oOver').checked, redLight:$('oRed').checked, est:$('oEst').checked, tol:+$('oTol').value, farMin:+$('oFar').value, farSec:22 });
+
+/* ---------- voz ---------- */
+let voice = null;
+function pickVoice(){ const vs = speechSynthesis.getVoices(); voice = vs.find(v=>v.lang==='pt-BR' && /Luciana|Felipe/i.test(v.name)) || vs.find(v=>v.lang==='pt-BR') || vs.find(v=>/^pt/.test(v.lang)) || null; }
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let actx = null;
+function chime(level){
+  try{ if(!actx) return; const t=actx.currentTime, o=actx.createOscillator(), g=actx.createGain();
+    o.frequency.value = level>1 ? 1180 : 880; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.35,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.28);
+    o.start(t); o.stop(t+.3); }catch(e){}
+}
+function say(text, level){
+  if (!opt().voice || !('speechSynthesis' in window)) return;
+  chime(level||1);
+  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice) u.voice=voice; u.rate=1.05; u.volume=1;
+  if (level>1) speechSynthesis.cancel(); // aviso urgente passa na frente
+  setTimeout(()=>speechSynthesis.speak(u), 300);
+}
+function unlockAudio(){
+  try{ if (navigator.audioSession) navigator.audioSession.type = 'transient'; }catch(e){}
+  try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){}
+  try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }catch(e){}
+}
+
+/* ---------- dados (cache no aparelho + checagem no catálogo do Pardal) ---------- */
+function setBar(p){ $('bar').hidden = p==null; $('barI').style.width = ((p||0)*100).toFixed(1)+'%'; }
+async function readWithProgress(res, total, done){
+  const rd = res.body.getReader(), parts=[]; let n=0;
+  for(;;){ const {done:d,value} = await rd.read(); if(d) break; parts.push(value); n+=value.length; done(n,total); }
+  return new Blob(parts);
+}
+async function getFile(cache, url, sha, metaKey, meta, force, label, total, onProg){
+  // usa a cópia do aparelho se o sha não mudou; senão baixa de novo
+  const hit = cache && await cache.match(url);
+  if (hit && !force && meta[metaKey]===sha) return hit.blob();
+  const res = await fetch(url,{cache:'no-store'}); if(!res.ok) throw new Error('HTTP '+res.status);
+  const blob = await readWithProgress(res, total, onProg);
+  if (cache) await cache.put(url, new Response(blob));
+  meta[metaKey] = sha; return blob;
+}
+async function loadData(force){
+  let meta = {}; try{ meta = JSON.parse(localStorage.getItem('radar-sp-meta')||'{}'); }catch(e){}
+  const cache = 'caches' in window ? await caches.open('radar-sp-data') : null;
+  const RURL = RAW+FILES.radars, SURL = new URL('data/trechos-SP.bin.gz', location.href).href;
+  let rBlob = null, sBlob = null;
+  try{
+    $('dataInfo').textContent = 'Conferindo se há base nova…';
+    const [cat, seg] = await Promise.all([
+      fetch(RAW+'catalogo.json',{cache:'no-store'}).then(r=>r.json()),
+      fetch('data/trechos-SP.json',{cache:'no-store'}).then(r=>r.json()) ]);
+    const sp = cat.ufs.SP, total = sp.cameras.bytes + seg.gz_bytes, got=[0,0];
+    const prog = i => n => { got[i]=n; const s=got[0]+got[1]; if (s>0){ setBar(Math.min(1,s/total)); $('dataInfo').textContent = `Baixando base de SP: ${(s/1e6).toFixed(1)} de ${(total/1e6).toFixed(1)} MB`; } };
+    [rBlob, sBlob] = await Promise.all([
+      getFile(cache, RURL, sp.cameras.sha256, 'r', meta, force, 'radares', sp.cameras.bytes, prog(0)),
+      getFile(cache, SURL, seg.sha256, 's', meta, force, 'trechos', seg.gz_bytes, prog(1)) ]);
+    meta.built = sp.built_at; meta.segBuilt = seg.built_at;
+    try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
+  }catch(e){ console.warn('sem rede ou falha ao conferir', e); }
+  if (!rBlob || !sBlob){
+    const a = cache && await cache.match(RURL), b = cache && await cache.match(SURL);
+    if (!a || !b){ setBar(null); $('dataInfo').textContent = 'Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'; return; }
+    rBlob = await a.blob(); sBlob = await b.blob();
+  }
+  setBar(1); $('dataInfo').textContent = 'Preparando…';
+  const w = new Worker('worker.js');
+  w.onmessage = e => {
+    if (e.data.error){ $('dataInfo').textContent = 'Erro ao preparar a base: '+e.data.error; setBar(null); return; }
+    R = Core.buildIndex(e.data.R); S = Core.indexSegments(e.data.S); w.terminate(); setBar(null);
+    const d = meta.built ? new Date(meta.built) : null, age = d ? Math.floor((Date.now()-d)/864e5) : null;
+    $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (d ? ` · base de ${d.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
+  };
+  w.onerror = e => { $('dataInfo').textContent = 'Erro ao preparar a base: '+e.message; };
+  w.postMessage({ radars: await rBlob.text(), seg: await sBlob.arrayBuffer() });
+}
+
+/* ---------- GPS ---------- */
+function onPos(p){
+  const c = p.coords, now = p.timestamp || Date.now();
+  let speed = c.speed!=null && c.speed>=0 ? c.speed : null;
+  let h = c.heading!=null && !isNaN(c.heading) && c.heading>=0 && (speed==null||speed>1.5) ? c.heading : null;
+  if (lastFix){
+    const d = Core.dist(lastFix.lat,lastFix.lng,c.latitude,c.longitude), dt = (now-lastFix.t)/1000;
+    if (speed==null && dt>0) speed = d/dt;
+    if (h==null && d>8) h = Core.bearing(lastFix.lat,lastFix.lng,c.latitude,c.longitude);
+    limTravel += d;
+  }
+  if (h!=null) heading = h;
+  fix = { lat:c.latitude, lng:c.longitude, heading, speed: speed||0, moving:(speed||0)>2.5, accurate:c.accuracy<=20, acc:c.accuracy };
+  lastFix = { lat:c.latitude, lng:c.longitude, t:now };
+  tick();
+}
+function onErr(e){
+  $('gpsPill').textContent = 'Sem GPS'; $('gpsPill').className='pill warn';
+  showBanner(e.code===1 ? 'Localização negada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari (ou Radar SP) › Durante o Uso, com Localização Precisa ligada.' : 'Não consegui ler o GPS: '+e.message);
+}
+function showBanner(t){ $('banner').textContent=t; $('banner').hidden=!t; }
+
+function tick(){
+  const o = opt(), kmh = Math.round(fix.speed*3.6);
+  $('spd').textContent = kmh;
+  $('gpsPill').textContent = sim ? 'Simulando' : `GPS ±${Math.round(fix.acc||0)} m`; $('gpsPill').className = 'pill ' + (sim||fix.acc<=25 ? 'ok':'warn');
+  $('gpsInfo').textContent = fix.heading!=null ? `rumo ${Math.round(fix.heading)}°` : 'parado: rumo desconhecido';
+  if (!R || !S) return;
+
+  // limite da via
+  let c = Core.matchSegment(S, fix, curLim);
+  if (c && c.flag===2 && !o.est) c = null;
+  if (c){ curLim = c; limTravel = 0; }
+  else if (curLim && limTravel>250) curLim = null; // cruzamento ou falha do GPS: segura o último limite por 250 m
+  const sign = $('sign');
+  if (curLim){ sign.classList.remove('none'); $('lim').textContent = curLim.lim; $('limSrc').textContent = curLim.flag===2 ? 'estimado' : curLim.flag===0 ? 'oficial' : 'sinalizado'; }
+  else { sign.classList.add('none'); $('lim').textContent='?'; $('limSrc').textContent='limite da via'; }
+
+  // fala a troca de limite depois de 2 leituras iguais
+  if (curLim && o.limit){
+    if (limHold && limHold.lim===curLim.lim) limHold.n++; else limHold = { lim:curLim.lim, n:1 };
+    if (limHold.n===2 && spokenLim!==curLim.lim && Date.now()-lastLimSay>15000 && fix.moving){
+      spokenLim = curLim.lim; lastLimSay = Date.now(); say('Limite '+curLim.lim+(curLim.flag===2?', estimado':''), 1);
+    }
+  }
+  // acima do limite por mais de 4 s
+  const over = curLim && kmh > curLim.lim + o.tol;
+  document.body.classList.toggle('over', !!over);
+  if (over){ if(!overSince) overSince=Date.now(); if (o.over && Date.now()-overSince>4000 && Date.now()-lastOverSay>45000){ lastOverSay=Date.now(); say('Acima do limite. '+curLim.lim, 2); } }
+  else overSince = 0;
+
+  // radares
+  const ahead = Core.radarsAhead(R, fix, 1200).filter(r=>r.kind!==2 || o.redLight);
+  Core.alertsFor(ahead, fix, alertState, o).forEach(a=>say(a.text, a.level));
+  const n = ahead[0], box = $('next');
+  if (n){
+    const nm = n.kind===1 ? 'Radar de trecho' : n.kind===2 ? 'Radar de semáforo' : 'Radar';
+    $('nTitle').textContent = n.lim ? `${nm} · ${n.lim} km/h` : nm;
+    $('nSub').textContent = n.lim ? (kmh>n.lim+o.tol ? 'Reduza a velocidade' : 'Você está dentro do limite') : 'Limite não informado';
+    $('nDist').innerHTML = ''; $('nDist').append(n.d>=1000 ? (n.d/1000).toFixed(1).replace('.',',') : String(Math.round(n.d/10)*10)); const s=document.createElement('small'); s.textContent = n.d>=1000?'km':'metros'; $('nDist').append(s);
+    box.className = 'next' + (n.d<250 ? ' hot':'');
+  } else {
+    $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
+  }
+}
+
+/* ---------- tela ligada ---------- */
+async function keepAwake(){ try{ if ('wakeLock' in navigator && document.visibilityState==='visible') wake = await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', ()=>{
+  if (document.visibilityState==='visible' && (watchId!=null||sim)){ keepAwake(); lastFix=null;
+    showBanner('O app ficou em segundo plano: os avisos pararam nesse tempo. Mantenha-o aberto na tela.'); setTimeout(()=>showBanner(''),8000); }
+});
+
+/* ---------- iniciar / parar ---------- */
+function stopAll(){
+  if (watchId!=null) navigator.geolocation.clearWatch(watchId); watchId=null;
+  if (sim){ clearInterval(sim.t); sim=null; }
+  try{ wake && wake.release(); }catch(e){} wake=null;
+  $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
+  $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
+}
+$('go').addEventListener('click', ()=>{
+  if (watchId!=null || sim){ stopAll(); return; }
+  unlockAudio(); keepAwake(); alertState.clear(); lastFix=null; heading=null;
+  if (!('geolocation' in navigator)){ showBanner('Este navegador não oferece GPS.'); return; }
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+  $('go').textContent='Parar'; $('go').className='btn stop';
+  say(R ? 'Avisos de radar ligados. Boa viagem.' : 'Avisos ligados. A base de radares ainda está carregando.', 1);
+});
+
+// Simulação: 1,4 km em linha reta até um radar real perto de você (ou da Av. Paulista), a 70 km/h
+$('sim').addEventListener('click', ()=>{
+  if (sim){ stopAll(); return; }
+  if (!R){ showBanner('Espere a base de radares terminar de carregar.'); return; }
+  stopAll(); unlockAudio(); alertState.clear();
+  const o = fix || { lat:-23.5614, lng:-46.6559 }; let best=-1, bd=1e9;
+  for (let i=0;i<R.lat.length;i++){ if (R.kind[i]!==0 || R.dir[i]<0 || !R.lim[i]) continue; const d=Core.dist(o.lat,o.lng,R.lat[i],R.lng[i]); if(d<bd){bd=d;best=i;} }
+  if (best<0) return;
+  const h = R.dir[best], v = 70/3.6; let s = 1400;
+  sim = { t: setInterval(()=>{
+    s -= v; if (s < -150){ stopAll(); say('Fim da simulação.',1); return; }
+    const p = Core.offset(R.lat[best], R.lng[best], h, -s);
+    fix = { lat:p[0], lng:p[1], heading:h, speed:v, moving:true, accurate:true, acc:5 }; tick();
+  }, 1000) };
+  $('sim').textContent='Parar'; say('Simulação: indo até um radar de '+R.lim[best]+' quilômetros por hora.',1);
+});
+$('testVoice').addEventListener('click', ()=>{ unlockAudio(); say('Radar em 500 metros. Limite 60.', 1); });
+$('refresh').addEventListener('click', ()=>loadData(true));
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+loadData(false);
+}
+</script>
+</body>
+</html>

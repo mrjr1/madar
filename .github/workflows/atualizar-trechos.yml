@@ -1,0 +1,29 @@
+# Conteúdo BOALI · Boali & co — Radar SP
+# Atualiza data/trechos-SP.bin.gz toda semana a partir da release mais nova do Pardal.
+name: Atualizar trechos de limite
+on:
+  schedule:
+    - cron: '0 9 * * 1'   # segunda, 6h em Brasília
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/build_trechos.py
+      - name: Commit se mudou
+        run: |
+          if [ -n "$(git status --porcelain data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data
+            git commit -m "Atualiza trechos de limite (Pardal)"
+            git push
+          else
+            echo "Sem mudanças"
+          fi
