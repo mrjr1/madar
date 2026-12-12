@@ -231,6 +231,8 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
       <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
       <label class="row">Avisar quando passar do limite <input type="checkbox" id="oOver" checked></label>
       <label class="row">Avisar radar de semáforo <input type="checkbox" id="oRed"></label>
+      <label class="row">Avisar trecho com possível radar móvel <input type="checkbox" id="oMovel" checked></label>
+      <label class="row">Avisar câmeras de faixa de ônibus e parada sobre a faixa <input type="checkbox" id="oCam" checked></label>
       <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
       <label class="row">Tolerância acima do limite
         <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
@@ -302,6 +304,8 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
 {
 const RAW = 'https://raw.githubusercontent.com/murkiriel/pardal/HEAD/';
 const FILES = { radars: 'estados/SP/radares.csv' };
+let PZ = null, CAMS = null; // extras do Pardal: trechos de radar portátil e câmeras de outras infrações
+const secState = {}, movState = {}, camState = new Map();
 const $ = id => document.getElementById(id);
 let R = null, S = null, watchId = null, wake = null, sim = null;
 let fix = null, lastFix = null, heading = null, curLim = null, limHold = null, limTravel = 0;
@@ -309,7 +313,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -411,18 +415,32 @@ async function getFile(cache, url, sha, metaKey, meta, force, label, total, onPr
   if (cache) await cache.put(url, new Response(blob));
   meta[metaKey] = sha; return blob;
 }
+// Extras pequenos do Pardal (radar portátil e câmeras): conferidos pelo sha256 do catálogo; sem rede, usa a cópia salva
+async function loadExtras(cache, meta, sp, force){
+  const one = async (entry, key, parse) => {
+    try{
+      let blob = null;
+      if (sp && sp[entry]){ blob = await getFile(cache, RAW+sp[entry].file, sp[entry].sha256, key, meta, force, entry, sp[entry].bytes, ()=>{}); meta[key+'f'] = sp[entry].file; }
+      else if (cache && meta[key+'f']){ const hit = await cache.match(RAW+meta[key+'f']); if (hit) blob = await hit.blob(); }
+      return blob ? parse(await blob.text()) : null;
+    }catch(e){ console.warn('extra', entry, e); return null; }
+  };
+  PZ = await one('portable_radar', 'p', Core.parsePortable) || PZ;
+  CAMS = await one('enforcement_cameras', 'c', Core.parseCams) || CAMS;
+  try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
+}
 async function loadData(force){
   let meta = {}; try{ meta = JSON.parse(localStorage.getItem('radar-sp-meta')||'{}'); }catch(e){}
   let cache = null; try{ if ('caches' in window) cache = await caches.open('radar-sp-data'); }catch(e){ cache = null; } // no app iOS pode não existir
   const DATA = NATIVE ? 'https://mrjr1.github.io/madar/data/' : new URL('data/', location.href).href;
   const RURL = RAW+FILES.radars, SURL = DATA+'trechos-SP.bin.gz';
-  let rBlob = null, sBlob = null;
+  let rBlob = null, sBlob = null, catSP = null;
   try{
     $('dataInfo').textContent = 'Conferindo se há base nova…';
     const [cat, seg] = await Promise.all([
       fetch(RAW+'catalogo.json',{cache:'no-store'}).then(r=>r.json()),
       fetch(DATA+'trechos-SP.json',{cache:'no-store'}).then(r=>r.json()) ]);
-    const sp = cat.ufs.SP, total = sp.cameras.bytes + seg.gz_bytes, got=[0,0];
+    const sp = catSP = cat.ufs.SP, total = sp.cameras.bytes + seg.gz_bytes, got=[0,0];
     const prog = i => n => { got[i]=n; const s=got[0]+got[1]; if (s>0){ setBar(Math.min(1,s/total)); $('dataInfo').textContent = `Baixando base de SP: ${(s/1e6).toFixed(1)} de ${(total/1e6).toFixed(1)} MB`; } };
     [rBlob, sBlob] = await Promise.all([
       getFile(cache, RURL, sp.cameras.sha256, 'r', meta, force, 'radares', sp.cameras.bytes, prog(0)),
@@ -438,10 +456,12 @@ async function loadData(force){
     if (!a || !b){ setBar(null); $('dataInfo').textContent = 'Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'; return; }
     rBlob = await a.blob(); sBlob = await b.blob();
   }
+  loadExtras(cache, meta, catSP, force); // opcionais: se falharem, o app segue sem eles
   setBar(1); $('dataInfo').textContent = 'Preparando…';
   const radars = await rBlob.text(), seg = await sBlob.arrayBuffer();
   const done = d => {
     R = Core.buildIndex(d.R); S = Core.indexSegments(d.S); setBar(null);
+    try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
     const dt = meta.built ? new Date(meta.built) : null, age = dt ? Math.floor((Date.now()-dt)/864e5) : null;
     $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (dt ? ` · base de ${dt.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
   };
@@ -521,16 +541,28 @@ function tick(){
   mapRadars(o);
   // radares
   const ahead = Core.radarsAhead(R, fix, 1200).filter(r=>r.kind!==2 || o.redLight);
+  o.roadLim = curLim ? curLim.lim : 0; // radar sem limite na base: vale o da via
+  // trecho de velocidade média: início, média durante e fim
+  const sec = Core.sectionTrack(R, fix, secState, o, Date.now()); sec.says.forEach(a=>say(a.text, a.level));
+  // extras: trecho com possível radar móvel (aviso leve) e câmeras de outras infrações
+  if (PZ && $('oMovel').checked){ const a = Core.portableAlert(PZ, fix, movState, Date.now()); if (a) say(a.text, a.level); }
+  if (CAMS && $('oCam').checked) Core.camAlerts(CAMS, fix, camState).forEach(a=>say(a.text, a.level));
   Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ say(a.text, a.level); if (a.level===1 && trip && !sim) trip.radars++; });
   const n = ahead[0], box = $('next');
-  if (n){
-    const nm = n.kind===1 ? 'Radar de trecho' : n.kind===2 ? 'Radar de semáforo' : 'Radar';
-    $('nTitle').textContent = n.lim ? `${nm} · ${n.lim} km/h` : nm;
+  if (sec.info){ // dentro de um trecho de velocidade média: mostra a média até aqui
+    const av = Math.round(sec.info.avg), left = sec.info.left;
+    $('nTitle').textContent = 'Velocidade média' + (sec.info.lim ? ` · ${sec.info.lim} km/h` : '');
+    $('nSub').textContent = `Sua média no trecho: ${av} km/h` + (sec.info.lim && av>sec.info.lim+o.tol ? ' · reduza' : '');
+    $('nDist').innerHTML = ''; $('nDist').append(String(Math.round(left/10)*10)); const s=document.createElement('small'); s.textContent='metros'; $('nDist').append(s);
+    box.className = 'next' + (sec.info.lim && av>sec.info.lim+o.tol ? ' hot':'');
+  } else if (n){
+    const nm = n.kind===2 ? 'Radar de semáforo' : n.kind===1 && n.len>=Core.SECTION_MIN ? 'Velocidade média' : 'Radar';
+    $('nTitle').textContent = n.lim ? `${nm} · ${n.lim} km/h${n.via ? ' (via)' : ''}` : nm;
     $('nSub').textContent = n.lim ? (kmh>n.lim+o.tol ? 'Reduza a velocidade' : 'Você está dentro do limite') : 'Limite não informado';
     $('nDist').innerHTML = ''; $('nDist').append(n.d>=1000 ? (n.d/1000).toFixed(1).replace('.',',') : String(Math.round(n.d/10)*10)); const s=document.createElement('small'); s.textContent = n.d>=1000?'km':'metros'; $('nDist').append(s);
     box.className = 'next' + (n.d<250 ? ' hot':'');
   } else {
-    $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
+    $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : movState.on && $('oMovel').checked ? 'Trecho com possível radar móvel' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
   podUpdate(kmh, !!over, n);
 }

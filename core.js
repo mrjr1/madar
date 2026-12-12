@@ -57,6 +57,7 @@
     var h = splitHeader(text), ix = h.ix, lines = h.body.split('\n'), n = 0;
     var lat = new Float64Array(lines.length), lng = new Float64Array(lines.length);
     var kind = new Uint8Array(lines.length), lim = new Uint8Array(lines.length), dir = new Int16Array(lines.length);
+    var eLat = new Float64Array(lines.length), eLng = new Float64Array(lines.length), len = new Uint16Array(lines.length);
     for (var i = 0; i < lines.length; i++) {
       var f = lines[i].split(',');
       if (f.length < 6 || f[ix.active] === '0') continue; // inativo não avisa
@@ -64,9 +65,14 @@
       lat[n] = +f[ix.lat]; lng[n] = +f[ix.lng]; kind[n] = k;
       lim[n] = +f[ix.limit_kmh] || 0;
       var d = f[ix.direction_deg]; dir[n] = d === '' || d === undefined ? -1 : +d;
+      // radar de trecho: guarda o fim e o comprimento (m). Sem fim, ou curto demais, vale como radar comum.
+      var ea = +f[ix.end_lat], eo = +f[ix.end_lng];
+      if (k === 1 && ea && eo) { eLat[n] = ea; eLng[n] = eo; len[n] = Math.min(65535, Math.round(dist(lat[n], lng[n], ea, eo))); }
+      else { eLat[n] = 0; eLng[n] = 0; len[n] = 0; }
       n++;
     }
-    return sortByCell(lat.slice(0, n), lng.slice(0, n), { kind: kind.slice(0, n), lim: lim.slice(0, n), dir: dir.slice(0, n) });
+    return sortByCell(lat.slice(0, n), lng.slice(0, n), { kind: kind.slice(0, n), lim: lim.slice(0, n), dir: dir.slice(0, n),
+      eLat: eLat.slice(0, n), eLng: eLng.slice(0, n), len: len.slice(0, n) });
   }
 
   // Índice: chave de célula -> [início, fim)
@@ -164,6 +170,18 @@
     return best;
   }
 
+  /* Radar sem limite na base: herda o limite do trecho de via onde ele está (no sentido fiscalizado, se houver).
+   * Rd.limVia[i] = 1 marca o limite herdado. Devolve quantos foram preenchidos. */
+  function fillRadarLimits(Rd, S) {
+    var n = Rd.lat.length, via = new Uint8Array(n), c = 0;
+    for (var i = 0; i < n; i++) {
+      if (Rd.lim[i]) continue;
+      var m = matchSegment(S, { lat: Rd.lat[i], lng: Rd.lng[i], heading: Rd.dir[i] >= 0 ? Rd.dir[i] : null, moving: true, acc: 8, speed: 0 }, null);
+      if (m && m.lim && m.flag !== 2 && m.d <= 25) { Rd.lim[i] = m.lim; via[i] = 1; c++; }
+    }
+    Rd.limVia = via; return c;
+  }
+
   /* Radares à frente: até `ahead` metros, dentro de um cone do rumo e no sentido fiscalizado. */
   function radarsAhead(Rd, pos, ahead) {
     var out = [];
@@ -174,14 +192,19 @@
       if (angDiff(b, pos.heading) > cone) return;
       var rd = Rd.dir[i];
       if (rd >= 0 && pos.accurate && pos.moving && angDiff(rd, pos.heading) > 60) return; // outro sentido
-      out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i] });
+      out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i], len: Rd.len ? Rd.len[i] : 0, via: Rd.limVia ? Rd.limVia[i] : 0 });
     });
     out.sort(function (a, b) { return a.d - b.d; });
     return out;
   }
 
   /* Máquina de avisos: dois avisos por radar (longe e perto).
-   * O de perto só fala se estiver acima do limite. state: Map id -> {st, miss} */
+   * O de perto só fala se estiver acima do limite. state: Map id -> {st, miss}
+   * Radar sem limite na base herda o limite da via onde a moto está (opts.roadLim), só para o aviso de perto.
+   * Semáforo: um aviso só (o de perto só fala se estiver acima do limite).
+   * Trecho de velocidade média (SECTION com SECTION_MIN m ou mais): avisa a chegada; o resto é com sectionTrack. */
+  var SECTION_MIN = 300;
+  function radarName(r) { return r.kind === 1 ? (r.len >= SECTION_MIN ? 'trecho de velocidade média' : 'radar') : r.kind === 2 ? 'radar de semáforo' : 'radar'; }
   function alertsFor(list, pos, state, opts) {
     var says = [], kmh = pos.speed * 3.6, seen = new Set();
     var far = Math.max(opts.farMin, pos.speed * opts.farSec), close = Math.max(120, pos.speed * 8);
@@ -189,15 +212,16 @@
       if (r.kind === 2 && !opts.redLight) return;
       seen.add(r.i);
       var o = state.get(r.i); if (!o) state.set(r.i, o = { st: 0, miss: 0 }); o.miss = 0;
-      var st = o.st, name = r.kind === 1 ? 'radar de trecho' : r.kind === 2 ? 'radar de semáforo' : 'radar';
+      var st = o.st, name = radarName(r), avg = r.kind === 1 && r.len >= SECTION_MIN;
       if (st < 1 && r.d <= far) {
         o.st = st = 1;
-        says.push({ id: r.i, text: cap(name) + ' em ' + roundM(r.d) + (r.lim ? '. Limite ' + r.lim : '') + '.', level: 1, r: r });
+        says.push({ id: r.i, text: cap(name) + ' em ' + roundM(r.d) + (r.lim ? (r.via ? '. Limite da via ' : '. Limite ') + r.lim : '') + '.', level: 1, r: r });
       }
       if (st < 2 && r.d <= close) {
         o.st = 2;
-        var over = r.lim && kmh > r.lim + opts.tol;
-        if (over || !r.lim) says.push({ id: r.i, text: over ? 'Reduza. ' + (r.lim) + ' quilômetros por hora.' : cap(name) + ' próximo.', level: 2, r: r });
+        var lim = r.lim || opts.roadLim || 0, over = lim && kmh > lim + opts.tol;
+        if (over) says.push({ id: r.i, text: 'Reduza. ' + lim + ' quilômetros por hora.', level: 2, r: r });
+        else if (!lim && r.kind !== 2 && !avg) says.push({ id: r.i, text: cap(name) + ' próximo.', level: 2, r: r });
       }
     });
     // esquece radares que ficaram para trás, para avisar de novo numa outra passagem
@@ -207,6 +231,120 @@
     return says;
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  /* ---------- Trecho de velocidade média ----------
+   * Começa ao passar pelo início (até 45 m, indo no rumo do fim), soma a distância andada e o tempo,
+   * e termina ao chegar ao fim ou ao sair do caminho. st: { cur } guardado pela página.
+   * Devolve { says, info }: info = { avg, lim, left } enquanto está dentro do trecho. */
+  function sectionTrack(Rd, pos, st, opts, now) {
+    var says = [], c = st.cur;
+    if (!c) {
+      if (pos.heading == null || !pos.moving || !Rd.len) return { says: says, info: null };
+      var hit = -1;
+      near(Rd, pos.lat, pos.lng, 45, function (i) {
+        if (Rd.kind[i] !== 1 || Rd.len[i] < SECTION_MIN || st.done === i) return;
+        if (angDiff(bearing(Rd.lat[i], Rd.lng[i], Rd.eLat[i], Rd.eLng[i]), pos.heading) > 60) return;
+        hit = i;
+      });
+      if (hit < 0) return { says: says, info: null };
+      c = st.cur = { i: hit, t0: now, run: 0, lat: pos.lat, lng: pos.lng, lim: Rd.lim[hit] || opts.roadLim || 0, len: Rd.len[hit], warn: 0 };
+      says.push({ text: 'Início de trecho de velocidade média.' + (c.lim ? ' Limite ' + c.lim + '.' : ''), level: 1 });
+      return { says: says, info: { avg: 0, lim: c.lim, left: c.len } };
+    }
+    c.run += dist(c.lat, c.lng, pos.lat, pos.lng); c.lat = pos.lat; c.lng = pos.lng;
+    var secs = (now - c.t0) / 1000, avg = secs > 2 ? c.run / secs * 3.6 : pos.speed * 3.6;
+    var toEnd = dist(pos.lat, pos.lng, Rd.eLat[c.i], Rd.eLng[c.i]);
+    if (toEnd <= 45 || c.run >= c.len + 150) { // fim (ou passou do tamanho do trecho sem achar o fim)
+      st.cur = null; st.done = c.i;
+      says.push({ text: 'Fim do trecho. Média ' + Math.round(avg) + '.', level: 1 });
+      return { says: says, info: null };
+    }
+    if (toEnd > c.len * 1.5 + 300 || secs > 3600) { st.cur = null; return { says: says, info: null }; } // saiu do caminho
+    if (c.lim && secs > 8 && avg > c.lim + opts.tol && now - c.warn > 30000) {
+      c.warn = now; says.push({ text: 'Média acima do limite. Reduza.', level: 2 });
+    }
+    return { says: says, info: { avg: avg, lim: c.lim, left: Math.max(0, c.len - c.run) } };
+  }
+
+  /* ---------- Radar portátil (radar_portatil.csv do Pardal) ----------
+   * Trechos de rodovia federal onde a PRF pode usar radar portátil; speed_fines_12m = multas de velocidade em 12 meses.
+   * Só entram os trechos com multa registrada. Colunas: road,km_from,km_to,valid_from,wkt,speed_fines_12m */
+  function parsePortable(text) {
+    var h = splitHeader(text), zones = [], re = /^([^,]*),([^,]*),([^,]*),([^,]*),"LINESTRING\(([^)]*)\)",(\d*)/;
+    h.body.split('\n').forEach(function (line) {
+      var m = re.exec(line); if (!m || !(+m[6] > 0)) return;
+      var p = m[5].split(','), pts = new Float64Array(p.length * 2), a = 90, b = 180, c = -90, d = -180, n = 0;
+      for (var i = 0; i < p.length; i++) {
+        var xy = p[i].trim().split(' '), lo = +xy[0], la = +xy[1]; if (!la || !lo) continue; // WKT: lng lat
+        pts[n++] = la; pts[n++] = lo;
+        if (la < a) a = la; if (la > c) c = la; if (lo < b) b = lo; if (lo > d) d = lo;
+      }
+      if (n >= 4) zones.push({ road: m[1], fines: +m[6], pts: pts.subarray(0, n), box: [a - 0.002, b - 0.002, c + 0.002, d + 0.002] });
+    });
+    return zones;
+  }
+  // Distância (m) de um ponto a uma linha [lat, lng, lat, lng, ...]
+  function distToLine(pts, lat, lng) {
+    var kx = Math.cos(lat * D2R) * D2R * R, ky = D2R * R, best = 1e9;
+    for (var i = 0; i + 3 < pts.length; i += 2) {
+      var ax = (pts[i + 1] - lng) * kx, ay = (pts[i] - lat) * ky, bx = (pts[i + 3] - lng) * kx, by = (pts[i + 2] - lat) * ky;
+      var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+      var cx = ax + t * dx, cy = ay + t * dy, d = Math.sqrt(cx * cx + cy * cy);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  function portableAt(zones, lat, lng) {
+    for (var i = 0; i < zones.length; i++) {
+      var b = zones[i].box;
+      if (lat < b[0] || lat > b[2] || lng < b[1] || lng > b[3]) continue;
+      if (distToLine(zones[i].pts, lat, lng) <= 70) return zones[i];
+    }
+    return null;
+  }
+  /* Aviso leve ao entrar num trecho de radar portátil; não repete antes de 20 minutos. st: { on, last } */
+  function portableAlert(zones, pos, st, now) {
+    var z = pos.moving ? portableAt(zones, pos.lat, pos.lng) : null, was = st.on;
+    if (pos.moving) st.on = !!z;
+    st.zone = z || (pos.moving ? null : st.zone);
+    if (!z || was || now - (st.last || 0) < 20 * 60000) return null;
+    st.last = now;
+    return { text: 'Trecho com possível radar móvel.', level: 1, zone: z };
+  }
+
+  /* ---------- Câmeras de outras infrações (cameras_fiscalizacao.csv do Pardal) ----------
+   * Só as que valem para moto: faixa de ônibus, parada sobre a faixa, restrição a motos e conversão proibida.
+   * Colunas: lat,lng,kind,source,active */
+  var CAM = { BUS_LANE: 0, STOP_ON_CROSSWALK: 1, MOTORCYCLE_RESTRICTION: 2, NO_TURN: 3 };
+  var CAM_NAME = ['Câmera de faixa de ônibus', 'Câmera de parada sobre a faixa', 'Câmera de restrição a motos', 'Câmera de conversão proibida'];
+  function parseCams(text) {
+    var h = splitHeader(text), ix = h.ix, lines = h.body.split('\n'), n = 0;
+    var lat = new Float64Array(lines.length), lng = new Float64Array(lines.length), kind = new Uint8Array(lines.length);
+    for (var i = 0; i < lines.length; i++) {
+      var f = lines[i].trim().split(','); if (f.length < 5 || f[ix.active] === '0') continue;
+      var k = CAM[f[ix.kind]]; if (k === undefined) continue;
+      lat[n] = +f[ix.lat]; lng[n] = +f[ix.lng]; kind[n] = k; n++;
+    }
+    return buildIndex(sortByCell(lat.slice(0, n), lng.slice(0, n), { kind: kind.slice(0, n) }));
+  }
+  /* Um aviso por câmera, a até 200 m, dentro de um cone de 30° do rumo. state: Map id -> { miss } */
+  function camAlerts(C, pos, state) {
+    var says = [], seen = new Set();
+    if (pos.heading == null || !pos.moving) return says;
+    near(C, pos.lat, pos.lng, 200, function (i, d) {
+      if (d > 25 && angDiff(bearing(pos.lat, pos.lng, C.lat[i], C.lng[i]), pos.heading) > 30) return;
+      seen.add(i);
+      var o = state.get(i);
+      if (!o) { state.set(i, o = { miss: 0 }); says.push({ id: i, text: CAM_NAME[C.kind[i]] + ' à frente.', level: 1, kind: C.kind[i], d: d }); }
+      o.miss = 0;
+    });
+    var gone = [];
+    state.forEach(function (o, id) { if (!seen.has(id) && ++o.miss > 60) gone.push(id); });
+    gone.forEach(function (id) { state.delete(id); });
+    // câmeras muito juntas (mesmo cruzamento): fala só a mais perto de cada tipo
+    says.sort(function (a, b) { return a.d - b.d; });
+    return says.filter(function (s, j) { for (var q = 0; q < j; q++) if (says[q].kind === s.kind) return false; return true; });
+  }
   function roundM(d) { return d >= 950 ? '1 quilômetro' : (Math.round(d / 50) * 50 || 50) + ' metros'; }
 
 
@@ -358,6 +496,6 @@
     return { along: along, off: best.d, k: k, distTo: Math.max(0, nav.man[k].at - along), remain: Math.max(0, nav.total - along) };
   }
 
-  var api = { navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor };
+  var api = { navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
