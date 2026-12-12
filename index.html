@@ -26,7 +26,7 @@ header{display:flex;align-items:center;gap:10px}
 header img{height:26px;width:auto}
 header h1{font-size:18px;margin:0;font-weight:700;flex:1}
 .pill{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,250,229,.14)}
-.pill.ok{background:var(--green)}.pill.warn{background:var(--red)}
+.pill.ok{background:var(--green)}.pill[hidden]{display:none}.pill.warn{background:var(--red)}
 .dash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
 .speed{text-align:center}
 .speed b{display:block;font-size:clamp(72px,26vw,128px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
@@ -76,6 +76,7 @@ body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
 <div class="app">
   <header>
     <h1>Radar SP</h1>
+    <span class="pill onlyNative" id="tripPill" hidden>Tripper</span>
     <span class="pill" id="gpsPill">GPS desligado</span>
   </header>
 
@@ -120,6 +121,27 @@ body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
     </div>
   </details>
 
+  <details class="onlyNative" id="tripBox">
+    <summary>Tripper Pod (moto)</summary>
+    <div class="opts">
+      <label class="row">Conectar ao Tripper Pod <input type="checkbox" id="oTrip"></label>
+      <label class="row">Tela do Tripper
+        <select id="oTripScr"><option value="compass" selected>Bússola</option><option value="speed">Velocímetro</option><option value="clock">Relógio do Pod</option></select></label>
+      <label class="row">Mostrar radar no Tripper (a 300 m) <input type="checkbox" id="oTripRad" checked></label>
+      <p class="help" id="tripInfo" style="margin:0">Desligado.</p>
+      <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
+      <button class="btn alt" id="tripTest" type="button">Mostrar ícone no Tripper por 8 s</button>
+      <button class="btn alt" id="tripForget" type="button">Esquecer pareamento</button>
+      <ol class="help">
+        <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
+        <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com <b>Iniciar</b> ligado).</li>
+        <li>Com <b>Iniciar</b> ligado, o Pod mostra a tela escolhida. Ao chegar a 300 m de um radar, mostra a distância até ele (o aro acende ao se aproximar), a seta pequena de aviso e, embaixo, o limite do radar. Sem GPS ligado, ele mostra o próprio relógio.</li>
+        <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
+        <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
+      </ol>
+    </div>
+  </details>
+
   <details class="onlyNative">
     <summary>Como usar (app)</summary>
     <ol class="help">
@@ -161,7 +183,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar','oTrip','oTripScr','oTripRad'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -173,6 +195,7 @@ const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
 const VOICE = NATIVE ? CAP.registerPlugin('VoiceAlert') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
+const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null;
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
 async function loadVoices(){
@@ -362,6 +385,64 @@ function tick(){
   } else {
     $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
+  podUpdate(kmh, !!over, n);
+}
+
+/* ---------- Tripper Pod ----------
+ * As telas são montadas em core.js (Core.Tripper); o plugin nativo envia e repete a cada 1,5 s. */
+let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0;
+function podSend(bytes){
+  const k = bytes ? bytes.join(',') : null;
+  if (k === podLast) return; podLast = k;
+  TRIP.setScreen({ bytes: bytes || null }).catch(()=>{});
+}
+function podUpdate(kmh, over, n){
+  if (!TRIP || !$('oTrip').checked || Date.now() < podTestUntil) return;
+  const T = Core.Tripper, hr = new Date().getHours(), night = hr >= 18 || hr < 6, mode = $('oTripScr').value;
+  if (!fix || (watchId==null && !sim)) return podSend(null);
+  if ($('oTripRad').checked && n && n.d <= 300) // radar: distância até ele, aro acendendo, seta pequena de aviso
+    return podSend(T.nav({ icon: T.STRAIGHT, dist: n.d, next: T.DEPART, bottom: n.lim || null, night }));
+  if (mode === 'speed')
+    return podSend(T.nav({ icon: T.STRAIGHT, dist: kmh, ring: over ? 0x50 : 0, next: null, bottom: curLim ? curLim.lim : null, night }));
+  if (mode === 'compass'){ podSec = T.sector(fix.heading, podSec); return podSend(T.compass(podSec, night)); }
+  podSend(null);
+}
+const POD_TXT = { 'desligado':'Desligado.', 'ligando o Bluetooth':'Ligando o Bluetooth…', 'procurando':'Procurando o Tripper. Ligue a chave da moto.',
+  'esperando a moto':'Pareado. Esperando a moto ligar (conecta sozinho).', 'conectando':'Conectando ao Tripper…', 'pin':'Digite o PIN que apareceu no Tripper.',
+  'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Radar SP › Bluetooth.' };
+function podShow(st){
+  podState = st; const on = $('oTrip').checked, pill = $('tripPill');
+  pill.hidden = !on; pill.textContent = st==='conectado' ? 'Tripper ✓' : 'Tripper'; pill.className = 'pill onlyNative' + (st==='conectado' ? ' ok' : '');
+  $('tripInfo').textContent = POD_TXT[st] || st;
+}
+let pinAsked = false;
+function askPin(){
+  if (pinAsked || podState!=='pin') return;
+  if (document.hidden) return; // pergunta quando o app voltar para a frente
+  pinAsked = true;
+  setTimeout(()=>{
+    const pin = (prompt('Digite o PIN de 6 dígitos que apareceu na tela do Tripper:')||'').replace(/\D/g,'');
+    pinAsked = false;
+    if (pin.length >= 4) TRIP.sendPin({ pin }).catch(e=>showBanner('Não consegui enviar o PIN: '+(e.message||e)));
+    else showBanner('Sem PIN o Tripper não pareia. Desligue e ligue a chave da moto para tentar de novo.');
+  }, 50);
+}
+if (TRIP){
+  TRIP.addListener('state', e=>{ podShow(e.state); if (e.state==='pin') askPin(); if (e.state==='conectado'){ podLast = null; if (fix) tick(); } });
+  TRIP.addListener('log', e=>console.log('[Tripper]', e.line));
+  document.addEventListener('visibilitychange', askPin);
+  $('oTrip').addEventListener('change', ()=>{ podLast = null; if ($('oTrip').checked) TRIP.start(); else TRIP.stop(); podShow($('oTrip').checked ? podState : 'desligado'); });
+  ['oTripScr','oTripRad'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
+  $('tripForget').addEventListener('click', ()=>{ if (confirm('Esquecer o Tripper? Na próxima conexão ele mostra um PIN novo.')){ podLast = null; TRIP.forget(); } });
+  $('tripTest').addEventListener('click', ()=>{
+    const code = parseInt($('tripIcon').value, 16);
+    if (isNaN(code) || code<0 || code>255){ showBanner('Digite um código de 00 a FF.'); return; }
+    if (podState!=='conectado'){ showBanner('Conecte o Tripper primeiro.'); return; }
+    podTestUntil = Date.now() + 8000; podLast = null;
+    TRIP.setScreen({ bytes: Core.Tripper.nav({ icon: code, dist: 100, next: null, bottom: null }) }).catch(()=>{});
+    setTimeout(()=>{ podTestUntil = 0; podLast = null; if (fix && (watchId!=null||sim)) tick(); else podSend(null); }, 8100);
+  });
+  if ($('oTrip').checked){ TRIP.start(); podShow('ligando o Bluetooth'); }
 }
 
 /* ---------- tela ligada ---------- */
@@ -381,6 +462,7 @@ function stopAll(){
   if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
+  if (TRIP) podSend(null);
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
 }
 $('go').addEventListener('click', ()=>{

@@ -21,6 +21,7 @@ Settings › Pages › Source: *Deploy from a branch* › Branch `main`, pasta `
 O mesmo app empacotado com [Capacitor](https://capacitorjs.com) 9. No iPhone ele usa:
 - **GPS em segundo plano** (`@capacitor-community/background-geolocation`, modo `location`): os avisos continuam com a tela bloqueada ou com outro app na frente.
 - **Voz nativa do iOS** (plugin próprio `VoiceAlert`, em `ios/App/App/CapacitorView.swift`, modo `audio`): fala com a tela bloqueada, por cima da música, abaixando o volume dela.
+- **Tripper Pod da Royal Enfield** (plugin próprio `Tripper`, também em `CapacitorView.swift`, modos `bluetooth-central` e `bluetooth-peripheral`): conecta no Pod (`RE_DISP`), pareia com o PIN, reconecta sozinho quando a moto liga e mostra bússola, velocímetro ou relógio, e a distância até o próximo radar. Os pacotes são montados em `core.js › Tripper`, conforme o protocolo documentado pelos projetos abertos [OpenTripper](https://github.com/OSolerHugo/opentripper) e [WazeTripper](https://github.com/jnsdias/wazetripper). Testado por eles no Android; no iPhone é experimental.
 - Uma cópia da base dentro do app, para funcionar sem internet desde o primeiro uso; com internet, ele busca a base mais nova (radares no Pardal, trechos em `https://mrjr1.github.io/madar/data/`).
 
 ### Instalar no seu iPhone com Apple ID grátis (sem conta paga)

@@ -209,6 +209,60 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function roundM(d) { return d >= 950 ? '1 quilômetro' : (Math.round(d / 50) * 50 || 50) + ' metros'; }
 
-  var api = { key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor };
+
+  /* ---------- Tripper Pod (Royal Enfield, BLE "RE_DISP") ----------
+   * Pacotes de 20 bytes: 18 de conteúdo + CRC-16/CCITT-FALSE (big-endian).
+   * Valores conforme a documentação aberta dos projetos OpenTripper e WazeTripper.
+   * A página monta as telas aqui; o plugin nativo só envia e repete (keepalive). */
+  function crc16(b, n) {
+    var c = 0xFFFF;
+    for (var i = 0; i < n; i++) {
+      c ^= (b[i] & 0xFF) << 8;
+      for (var k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return c;
+  }
+  function withCrc(p18) {
+    var out = new Array(20);
+    for (var i = 0; i < 18; i++) out[i] = (p18[i] || 0) & 0xFF;
+    var c = crc16(out, 18); out[18] = c >> 8; out[19] = c & 0xFF;
+    return out;
+  }
+  // distância: até 999 m em metros (unidade 1); acima, km x 10 (unidade 2)
+  function podDist(m) {
+    m = Math.max(0, Math.round(m));
+    var v = m <= 999 ? m : Math.floor(m / 100), u = m <= 999 ? 1 : 2;
+    v = Math.min(v, 0xFFFF);
+    return [v >> 8, v & 0xFF, u];
+  }
+  // aro em volta do ícone: acende conforme chega perto da manobra
+  function podRing(m) { return m <= 10 ? 0x50 : m <= 20 ? 0x40 : m <= 45 ? 0x30 : m <= 70 ? 0x20 : m <= 95 ? 0x10 : 0; }
+  /* Tela de navegação (10 11). o: { icon, dist (m), next (ícone pequeno, 0xFF = nada),
+   * ring (0..0x50, padrão pela distância), bottom (m, ou null = vazio), night } */
+  function podNav(o) {
+    var p = [0x10, 0x11, o.icon & 0xFF], d = podDist(o.dist || 0);
+    p[3] = d[0]; p[4] = d[1]; p[5] = d[2];
+    p[6] = (o.ring != null ? o.ring : podRing(o.dist || 0)) + (o.night ? 1 : 0);
+    p[7] = o.next == null ? 0xFF : o.next & 0xFF;
+    p[8] = 0xFF; p[9] = 0xFF; p[10] = 0x41;
+    if (o.bottom == null) { p[11] = p[12] = p[13] = 0xFF; } else { var b = podDist(o.bottom); p[11] = b[0]; p[12] = b[1]; p[13] = b[2]; }
+    return withCrc(p);
+  }
+  // Bússola: setores de 45° (N, NE, L, SE, S, SO, O, NO)
+  var POD_DIRS = [0x10, 0x50, 0x20, 0x70, 0x40, 0x80, 0x30, 0x60];
+  function podCompass(sector, night) {
+    var p = [0x10, 0x11, 0x41, 0, 0, 0, night ? 1 : 0, 0xFF, 0, 0, 0, 0xFF, 0xFF, 0xFF, POD_DIRS[sector & 7]];
+    return withCrc(p);
+  }
+  // Setor da bússola com folga de 8° para a seta não ficar trocando na divisa
+  function podSector(h, prev) {
+    if (h == null) return prev == null ? 0 : prev;
+    if (prev != null && angDiff(h, prev * 45) <= 22.5 + 8) return prev;
+    return Math.floor(((h + 22.5) % 360) / 45) & 7;
+  }
+  var Tripper = { crc16: crc16, withCrc: withCrc, dist: podDist, ring: podRing, nav: podNav, compass: podCompass, sector: podSector,
+    STRAIGHT: 0x09, DEPART: 0x3C };
+
+  var api = { Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

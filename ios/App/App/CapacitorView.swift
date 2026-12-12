@@ -2,6 +2,7 @@
 import SwiftUI
 import Capacitor
 import AVFoundation
+import CoreBluetooth
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -11,10 +12,11 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Registra o plugin de voz do próprio app.
+/// Registra os plugins do próprio app (voz e Tripper Pod).
 class RadarBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoiceAlertPlugin())
+        bridge?.registerPluginInstance(TripperPlugin())
     }
 }
 
@@ -70,5 +72,321 @@ public class VoiceAlertPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerD
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             }
         }
+    }
+}
+
+// MARK: - Tripper Pod
+
+/// Conexão Bluetooth com o Tripper Pod da Royal Enfield (aparece como "RE_DISP").
+/// - O celular conecta no serviço "Wireless UART" da NXP e escreve pacotes de 20 bytes.
+/// - O Pod exige que o celular também ofereça o mesmo serviço como servidor GATT (canal de volta);
+///   sem ele, o Pod derruba a conexão em 1 ou 2 segundos.
+/// - O Pod derruba a conexão se ficar ~5 s sem receber nada: este plugin repete a tela atual
+///   (ou um "ping") a cada 1,5 s, também com o app em segundo plano.
+/// - Depois do primeiro pareamento, deixa uma conexão pendente com o Pod: o iOS conecta sozinho
+///   quando a moto é ligada, mesmo com a tela bloqueada.
+/// A página monta as telas (core.js › Tripper) e chama setScreen; aqui só se envia e repete.
+@objc(TripperPlugin)
+public class TripperPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelegate, CBPeripheralDelegate, CBPeripheralManagerDelegate {
+    public let identifier = "TripperPlugin"
+    public let jsName = "Tripper"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "forget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendPin", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setScreen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)
+    ]
+
+    private static let serviceUUID = CBUUID(string: "01FF0100-BA5E-F4EE-5CA1-EB1E5E4B1CE0")
+    private static let charUUID = CBUUID(string: "01FF0101-BA5E-F4EE-5CA1-EB1E5E4B1CE0")
+    private static let podName = "RE_DISP"
+    private static let keyPaired = "tripper.paired", keyId = "tripper.id"
+
+    private let q = DispatchQueue(label: "tripper.ble")
+    private var central: CBCentralManager?
+    private var server: CBPeripheralManager?
+    private var serviceAdded = false
+    private var enabled = false
+    private var pod: CBPeripheral?
+    private var ch: CBCharacteristic?
+    private var writeType: CBCharacteristicWriteType = .withoutResponse
+    private var waitingAck = false
+    private var linkUp = false          // handshake enviado: a partir daqui o keepalive roda
+    private var outbox: [[UInt8]] = []
+    private var screen: [UInt8]?        // tela atual, repetida no keepalive (nil = relógio do Pod)
+    private var lastWrite = Date.distantPast
+    private var timer: DispatchSourceTimer?
+    private var state = "desligado"
+    private var session = 0             // invalida os passos atrasados de uma conexão que caiu
+
+    // ---------- pacotes fixos ----------
+    private static func crc(_ b: [UInt8]) -> UInt16 {
+        var c: UInt16 = 0xFFFF
+        for x in b.prefix(18) {
+            c ^= UInt16(x) << 8
+            for _ in 0..<8 { c = (c & 0x8000) != 0 ? (c << 1) ^ 0x1021 : c << 1 }
+        }
+        return c
+    }
+    private static func packet(_ head: [UInt8]) -> [UInt8] {
+        var p = head + [UInt8](repeating: 0, count: max(0, 18 - head.count))
+        p = Array(p.prefix(18))
+        let c = crc(p)
+        return p + [UInt8(c >> 8), UInt8(c & 0xFF)]
+    }
+    private static let showPin = packet([0x21, 0x01])   // novo aparelho: o Pod mostra um PIN
+    private static let resume = packet([0x21, 0x00])    // já pareado
+    private static let ping = packet([0x03])
+    private static func timeNow() -> [UInt8] {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        return packet([0x50, UInt8(c.hour ?? 0), UInt8(c.minute ?? 0)])
+    }
+
+    // ---------- métodos chamados pela página ----------
+    @objc func start(_ call: CAPPluginCall) {
+        q.async {
+            self.enabled = true
+            if self.central == nil {
+                self.central = CBCentralManager(delegate: self, queue: self.q, options: [CBCentralManagerOptionShowPowerAlertKey: true])
+                self.server = CBPeripheralManager(delegate: self, queue: self.q, options: nil)
+                self.setState("ligando o Bluetooth")
+            } else { self.connectFlow() }
+            call.resolve()
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        q.async { self.enabled = false; self.teardown(); self.setState("desligado"); call.resolve() }
+    }
+
+    @objc func forget(_ call: CAPPluginCall) {
+        q.async {
+            UserDefaults.standard.removeObject(forKey: Self.keyPaired)
+            UserDefaults.standard.removeObject(forKey: Self.keyId)
+            self.teardown()
+            if self.enabled { self.connectFlow() } else { self.setState("desligado") }
+            call.resolve()
+        }
+    }
+
+    @objc func sendPin(_ call: CAPPluginCall) {
+        let pin = (call.getString("pin") ?? "").trimmingCharacters(in: .whitespaces)
+        q.async {
+            guard self.ch != nil, !pin.isEmpty else { call.reject("Tripper não está conectado"); return }
+            self.enqueue(Self.packet([0x20] + Array(pin.utf8.prefix(6))))
+            UserDefaults.standard.set(true, forKey: Self.keyPaired)
+            let s = self.session
+            self.q.asyncAfter(deadline: .now() + 0.3) {
+                guard s == self.session else { return }
+                self.enqueue(Self.timeNow()); self.setState("conectado")
+            }
+            call.resolve()
+        }
+    }
+
+    /// bytes: 20 números (tela pronta, com CRC) ou null para voltar ao relógio do Pod.
+    @objc func setScreen(_ call: CAPPluginCall) {
+        let arr = call.getArray("bytes")?.compactMap { ($0 as? NSNumber)?.intValue }
+        q.async {
+            if let a = arr, a.count == 20 {
+                let p = a.map { UInt8(truncatingIfNeeded: $0) }
+                if p != self.screen {
+                    self.screen = p
+                    self.outbox.removeAll { $0.count == 20 && $0[0] == 0x10 } // tela velha na fila não vale mais
+                    if self.linkUp && self.state == "conectado" { self.enqueue(p) }
+                }
+            } else {
+                // O Pod não tem comando para voltar ao relógio: ele cai em ~5 s e a reconexão volta no relógio.
+                self.screen = nil
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func status(_ call: CAPPluginCall) {
+        q.async { call.resolve(["state": self.state, "paired": UserDefaults.standard.bool(forKey: Self.keyPaired)]) }
+    }
+
+    // ---------- conexão ----------
+    private func setState(_ s: String) {
+        state = s
+        notifyListeners("state", data: ["state": s, "paired": UserDefaults.standard.bool(forKey: Self.keyPaired)])
+    }
+    private func log(_ s: String) { notifyListeners("log", data: ["line": s]) }
+
+    private func connectFlow() {
+        guard enabled, let c = central, c.state == .poweredOn, serviceAdded else { return }
+        if let p = pod, p.state == .connected || p.state == .connecting { return }
+        if let s = UserDefaults.standard.string(forKey: Self.keyId), let id = UUID(uuidString: s),
+           let p = c.retrievePeripherals(withIdentifiers: [id]).first {
+            // conexão pendente: não expira, o iOS completa quando a moto ligar
+            pod = p; p.delegate = self
+            c.connect(p, options: nil)
+            setState("esperando a moto")
+        } else {
+            setState("procurando")
+        }
+        // procura também pelo nome (primeira vez, ou se o Pod mudou de identificador)
+        if !c.isScanning { c.scanForPeripherals(withServices: nil, options: nil) }
+    }
+
+    private func teardown() {
+        session += 1
+        if let c = central {
+            if c.isScanning { c.stopScan() }
+            if let p = pod { c.cancelPeripheralConnection(p) }
+        }
+        resetLink()
+        pod = nil
+    }
+
+    private func resetLink() {
+        session += 1
+        timer?.cancel(); timer = nil
+        ch = nil; linkUp = false; waitingAck = false; outbox.removeAll()
+    }
+
+    public func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        switch c.state {
+        case .poweredOn: connectFlow()
+        case .unauthorized: setState("sem permissão de Bluetooth")
+        case .poweredOff: resetLink(); setState("Bluetooth desligado")
+        default: break
+        }
+    }
+
+    public func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData ad: [String: Any], rssi: NSNumber) {
+        let name = (ad[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
+        guard name == Self.podName else { return }
+        if let cur = pod, cur.identifier == p.identifier, cur.state != .disconnected { c.stopScan(); return }
+        c.stopScan()
+        if let cur = pod, cur.identifier != p.identifier { c.cancelPeripheralConnection(cur) }
+        pod = p; p.delegate = self
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.keyId)
+        log("Tripper encontrado, conectando")
+        setState("conectando")
+        c.connect(p, options: nil)
+    }
+
+    public func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
+        if c.isScanning { c.stopScan() }
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.keyId)
+        setState("conectando")
+        p.discoverServices([Self.serviceUUID])
+    }
+
+    public func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        log("falha ao conectar: \(error?.localizedDescription ?? "?")")
+        retry()
+    }
+
+    public func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        log("Tripper desconectou: \(error?.localizedDescription ?? "ok")")
+        resetLink()
+        retry()
+    }
+
+    private func retry() {
+        resetLink()
+        guard enabled else { return }
+        setState("esperando a moto")
+        q.asyncAfter(deadline: .now() + 1) { self.connectFlow() }
+    }
+
+    public func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let s = p.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
+            log("serviço do Tripper não encontrado"); central?.cancelPeripheralConnection(p); return
+        }
+        p.discoverCharacteristics([Self.charUUID], for: s)
+    }
+
+    public func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        guard let c = s.characteristics?.first(where: { $0.uuid == Self.charUUID }) else {
+            log("canal do Tripper não encontrado"); central?.cancelPeripheralConnection(p); return
+        }
+        ch = c
+        writeType = c.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+        startTimer()
+        // o Pod precisa de ~200 ms depois da conexão antes do primeiro pacote
+        let sess = session
+        q.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self = self, sess == self.session else { return }
+            self.handshake()
+        }
+    }
+
+    private func handshake() {
+        linkUp = true
+        let sess = session
+        if UserDefaults.standard.bool(forKey: Self.keyPaired) {
+            enqueue(Self.resume)
+            q.asyncAfter(deadline: .now() + 0.2) {
+                guard sess == self.session else { return }
+                self.enqueue(Self.timeNow())
+                self.q.asyncAfter(deadline: .now() + 0.15) {
+                    guard sess == self.session else { return }
+                    self.enqueue(Self.ping); self.enqueue(Self.ping)
+                    if let sc = self.screen { self.enqueue(sc) }
+                    self.setState("conectado")
+                }
+            }
+        } else {
+            enqueue(Self.showPin)
+            setState("pin")
+        }
+    }
+
+    // ---------- envio: fila com 60 ms entre pacotes + keepalive ----------
+    private func enqueue(_ p: [UInt8]) { if outbox.count > 8 { outbox.removeFirst() }; outbox.append(p) }
+
+    private func startTimer() {
+        timer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + 0.06, repeating: 0.06)
+        t.setEventHandler { [weak self] in self?.pump() }
+        t.resume(); timer = t
+    }
+
+    private func pump() {
+        guard let p = pod, let c = ch, p.state == .connected else { return }
+        if outbox.isEmpty && linkUp && Date().timeIntervalSince(lastWrite) >= 1.5 {
+            let sc = state == "conectado" ? screen : nil // esperando o PIN: só ping
+            outbox.append(sc ?? Self.ping) // a tela ativa precisa ser repetida, senão o Pod cai
+        }
+        guard !outbox.isEmpty, !waitingAck else { return }
+        if writeType == .withoutResponse && !p.canSendWriteWithoutResponse { return }
+        let pkt = outbox.removeFirst()
+        p.writeValue(Data(pkt), for: c, type: writeType)
+        if writeType == .withResponse { waitingAck = true }
+        lastWrite = Date()
+    }
+
+    public func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        waitingAck = false
+        if let e = error { log("erro ao escrever: \(e.localizedDescription)") }
+    }
+
+    // ---------- servidor GATT local (canal de volta que o Pod exige) ----------
+    public func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
+        guard m.state == .poweredOn, !serviceAdded else { return }
+        let c = CBMutableCharacteristic(type: Self.charUUID, properties: [.write, .writeWithoutResponse], value: nil, permissions: [.writeable])
+        let s = CBMutableService(type: Self.serviceUUID, primary: true)
+        s.characteristics = [c]
+        m.add(s)
+    }
+
+    public func peripheralManager(_ m: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        if let e = error { log("erro no canal de volta: \(e.localizedDescription)"); return }
+        serviceAdded = true
+        connectFlow()
+    }
+
+    public func peripheralManager(_ m: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        for r in requests {
+            if let v = r.value { log("Pod → celular: " + v.map { String(format: "%02X", $0) }.joined(separator: " ")) }
+        }
+        if let first = requests.first { m.respond(to: first, withResult: .success) }
     }
 }

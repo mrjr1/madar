@@ -48,10 +48,14 @@
 	<string>O Radar SP usa sua localização para avisar sobre radares e limites de velocidade à frente.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Para avisar sobre radares com a tela bloqueada ou com outro app aberto (como o Waze ou o Spotify), o Radar SP precisa da localização sempre.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>O Radar SP usa o Bluetooth para mostrar os avisos e a bússola no Tripper Pod da moto.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
 		<string>audio</string>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
