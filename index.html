@@ -339,6 +339,8 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
     <div class="lhead">Voz</div>
     <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
     <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
+    <label class="row">Velocidade da voz
+      <select id="oRate"><option value="0.9">Devagar</option><option value="1.05" selected>Normal</option><option value="1.2">Rápida</option><option value="1.35">Mais rápida</option><option value="1.5">Muito rápida</option></select></label>
     <button class="btn alt" id="testVoice" type="button">Testar voz no fone</button>
     <div class="lhead">Avisos</div>
     <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
@@ -451,7 +453,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -503,6 +505,7 @@ if (!NATIVE && 'speechSynthesis' in window){
   speechSynthesis.onvoiceschanged = pickVoice;
   let tries = 0; const t = setInterval(()=>{ if (voice || ++tries>20) clearInterval(t); else pickVoice(); }, 500);
 }
+$('oRate').addEventListener('change', ()=>{ unlockAudio(); say('Radar em 500 metros. Limite 60.', 2); });
 $('oVoz').addEventListener('change', e=>{ voice = voiceList.find(v=>v.id===e.target.value) || voice; try{ localStorage.setItem(NATIVE ? 'radar-sp-voice-n' : 'radar-sp-voice', e.target.value); }catch(x){} say('Radar em 500 metros. Limite 60.',1); });
 let actx = null;
 function chime(level){
@@ -515,13 +518,13 @@ function say(text, level){
   if (!opt().voice) return;
   if (NATIVE){
     if (document.hidden) bgStats.says++;
-    VOICE.speak({ text, voice: voice ? voice.id : undefined, rate: 1.05, flush: level>1 }).catch(()=>{});
+    VOICE.speak({ text, voice: voice ? voice.id : undefined, rate: +$('oRate').value || 1.05, flush: level>1 }).catch(()=>{});
     return;
   }
   if (!('speechSynthesis' in window)) return;
   chime(level||1);
   if (!voice) pickVoice();
-  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice){ u.voice=voice.v; u.lang=voice.lang; } u.rate=1.05; u.volume=1;
+  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice){ u.voice=voice.v; u.lang=voice.lang; } u.rate=+$('oRate').value || 1.05; u.volume=1;
   if (level>1) speechSynthesis.cancel(); // aviso urgente passa na frente
   setTimeout(()=>speechSynthesis.speak(u), 300);
 }
