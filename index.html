@@ -151,6 +151,7 @@ body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
   </footer>
 </div>
 
+<script src="capacitor.js"></script><!-- só existe dentro do app iOS (Capacitor); no navegador fica ausente -->
 <script src="core.js"></script>
 <script>
 /* Conteúdo BOALI · Boali & co — Radar SP (lógica da página) */
@@ -174,7 +175,7 @@ const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:
 /* ---------- voz ----------
  * No app nativo (Capacitor) a voz é a do iOS (AVSpeechSynthesizer), que fala com a tela bloqueada.
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
-const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
 const TTS = NATIVE ? CAP.registerPlugin('TextToSpeech') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
@@ -249,7 +250,7 @@ async function getFile(cache, url, sha, metaKey, meta, force, label, total, onPr
 }
 async function loadData(force){
   let meta = {}; try{ meta = JSON.parse(localStorage.getItem('radar-sp-meta')||'{}'); }catch(e){}
-  const cache = 'caches' in window ? await caches.open('radar-sp-data') : null;
+  let cache = null; try{ if ('caches' in window) cache = await caches.open('radar-sp-data'); }catch(e){ cache = null; } // no app iOS pode não existir
   const DATA = NATIVE ? 'https://mrjr1.github.io/madar/data/' : new URL('data/', location.href).href;
   const RURL = RAW+FILES.radars, SURL = DATA+'trechos-SP.bin.gz';
   let rBlob = null, sBlob = null;
@@ -275,15 +276,27 @@ async function loadData(force){
     rBlob = await a.blob(); sBlob = await b.blob();
   }
   setBar(1); $('dataInfo').textContent = 'Preparando…';
-  const w = new Worker('worker.js');
-  w.onmessage = e => {
-    if (e.data.error){ $('dataInfo').textContent = 'Erro ao preparar a base: '+e.data.error; setBar(null); return; }
-    R = Core.buildIndex(e.data.R); S = Core.indexSegments(e.data.S); w.terminate(); setBar(null);
-    const d = meta.built ? new Date(meta.built) : null, age = d ? Math.floor((Date.now()-d)/864e5) : null;
-    $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (d ? ` · base de ${d.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
+  const radars = await rBlob.text(), seg = await sBlob.arrayBuffer();
+  const done = d => {
+    R = Core.buildIndex(d.R); S = Core.indexSegments(d.S); setBar(null);
+    const dt = meta.built ? new Date(meta.built) : null, age = dt ? Math.floor((Date.now()-dt)/864e5) : null;
+    $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (dt ? ` · base de ${dt.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
   };
-  w.onerror = e => { $('dataInfo').textContent = 'Erro ao preparar a base: '+e.message; };
-  w.postMessage({ radars: await rBlob.text(), seg: await sBlob.arrayBuffer() });
+  // Na thread da tela, caso o worker não rode (no app iOS, workers podem falhar no endereço capacitor://)
+  const inline = async () => {
+    try{
+      let buf = seg; const u8 = new Uint8Array(buf, 0, 2);
+      if (u8[0]===0x1f && u8[1]===0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      done({ R: Core.parseRadars(radars), S: Core.parseSegments(buf) });
+    }catch(err){ setBar(null); $('dataInfo').textContent = 'Erro ao preparar a base: '+(err.message||err); }
+  };
+  if (NATIVE || typeof Worker==='undefined') return inline();
+  let w; try{ w = new Worker('worker.js'); }catch(e){ return inline(); }
+  let fell = false; const fall = () => { if (fell) return; fell = true; try{ w.terminate(); }catch(e){} inline(); };
+  const timer = setTimeout(fall, 15000);
+  w.onmessage = e => { clearTimeout(timer); if (fell) return; w.terminate(); if (e.data.error) return fall(); done(e.data); };
+  w.onerror = () => { clearTimeout(timer); fall(); };
+  w.postMessage({ radars, seg: seg.slice(0) });
 }
 
 /* ---------- GPS ---------- */

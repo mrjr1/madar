@@ -7,6 +7,8 @@ const files = ['index.html', 'core.js', 'worker.js', 'manifest.webmanifest', 'ic
 rmSync('www', { recursive: true, force: true });
 mkdirSync('www/data', { recursive: true });
 for (const f of files) cpSync(f, 'www/' + f);
+// runtime JS do Capacitor (registerPlugin etc.): sem ele o app nativo não acha os plugins
+cpSync('node_modules/@capacitor/core/dist/capacitor.js', 'www/capacitor.js');
 for (const f of ['trechos-SP.bin.gz', 'trechos-SP.json', 'radares-SP.csv']) if (existsSync('data/' + f)) cpSync('data/' + f, 'www/data/' + f);
 const sha = f => createHash('sha256').update(readFileSync(f)).digest('hex');
 writeFileSync('www/data/bundled.json', JSON.stringify({
