@@ -69,8 +69,47 @@ label.row select{font-size:16px;background:var(--paper);color:var(--asphalt);bor
 footer{font-size:12px;color:var(--muted);line-height:1.5;margin-top:auto}
 footer a{color:var(--paper)}
 body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
+/* ---------- Tema Liquid Glass (Conteúdo BOALI · Boali & co) ----------
+ * Vidro translúcido no estilo do iOS 26: fundo colorido, painéis que desfocam e saturam o que
+ * está atrás (backdrop-filter), borda de luz (reflexo especular) e cantos em cápsula.
+ * Feito só com CSS para rodar leve no Safari/WKWebView. A placa de limite continua sólida para leitura rápida. */
+html[data-theme=glass]{--glass:rgba(255,255,255,.12);--glass-hi:rgba(255,255,255,.22);--rim:rgba(255,255,255,.28);--muted:#C3CAD6}
+html[data-theme=glass] body{background:#0A0F1F}
+html[data-theme=glass] body::before{content:'';position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+ background:radial-gradient(38% 30% at 18% 14%,rgba(215,38,30,.75),transparent 70%),
+  radial-gradient(42% 34% at 88% 30%,rgba(47,111,222,.8),transparent 70%),
+  radial-gradient(40% 30% at 22% 72%,rgba(245,166,35,.55),transparent 70%),
+  radial-gradient(46% 36% at 80% 88%,rgba(140,70,220,.6),transparent 70%),
+  linear-gradient(160deg,#121A33,#0A0F1F 60%,#151024)}
+html[data-theme=glass] :is(.pill,.next,.btn,details,.banner,.bar,label.row select,label.row input:not([type=checkbox])){
+ background:linear-gradient(140deg,var(--glass-hi),var(--glass) 45%,rgba(255,255,255,.06));
+ -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+ border:1px solid var(--rim);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 1px 0 0 rgba(255,255,255,.16),inset 0 -1px 1px rgba(255,255,255,.14),inset 0 0 18px rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.35)}
+html[data-theme=glass] .pill{padding:5px 12px}
+html[data-theme=glass] .pill.ok{background:linear-gradient(140deg,rgba(47,163,107,.85),rgba(47,163,107,.5))}
+html[data-theme=glass] .pill.warn{background:linear-gradient(140deg,rgba(215,38,30,.85),rgba(215,38,30,.5))}
+html[data-theme=glass] .btn{border-radius:99px;transition:transform .15s,filter .15s;color:#fff}
+html[data-theme=glass] .btn:active{transform:scale(.96);filter:brightness(1.15)}
+html[data-theme=glass] .btn:not(.alt){background:linear-gradient(140deg,rgba(240,70,60,.95),rgba(215,38,30,.7))}
+html[data-theme=glass] .btn.stop{background:linear-gradient(140deg,rgba(80,140,250,.95),rgba(47,111,222,.7))}
+html[data-theme=glass] .next{border-radius:30px;color:var(--paper)}
+html[data-theme=glass] .next p,html[data-theme=glass] .next .d small{color:var(--muted)}
+html[data-theme=glass] .next .ic{border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,0,0,.3);color:#fff}
+html[data-theme=glass] .next.hot{background:linear-gradient(140deg,rgba(240,70,60,.9),rgba(215,38,30,.65))}
+html[data-theme=glass] .next.hot p,html[data-theme=glass] .next.hot .d small{color:var(--paper)}
+html[data-theme=glass] .next.hot .ic{background:rgba(255,255,255,.9)}
+html[data-theme=glass] details{border-radius:26px}
+html[data-theme=glass] .banner{border-radius:22px;background:linear-gradient(140deg,rgba(80,140,250,.8),rgba(47,111,222,.5))}
+html[data-theme=glass] .bar{height:8px;border-radius:8px}
+html[data-theme=glass] :is(label.row select,label.row input:not([type=checkbox])){color:var(--paper)!important;border-radius:99px!important;padding:6px 14px!important}
+html[data-theme=glass] label.row select option{color:#15191E}
+html[data-theme=glass] .speed b{text-shadow:0 2px 18px rgba(0,0,0,.45)}
+html[data-theme=glass] .sign{box-shadow:inset 0 2px 6px rgba(0,0,0,.18),0 0 0 1px rgba(255,255,255,.35),0 12px 34px rgba(0,0,0,.45)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script>/* Conteúdo BOALI · Boali & co — aplica o tema salvo antes de desenhar a tela */
+try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentElement.dataset.theme='glass'; document.querySelector('meta[name=theme-color]').content='#0A0F1F'; } }catch(e){}</script>
 </head>
 <body>
 <div class="app">
@@ -106,6 +145,8 @@ body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
   <details>
     <summary>Ajustes</summary>
     <div class="opts">
+      <label class="row">Tema
+        <select id="oTheme"><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
       <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
       <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
       <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
@@ -189,6 +230,12 @@ function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-op
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
 loadOpts(); OPT_IDS.forEach(id=>$(id).addEventListener('change',saveOpts));
 const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:$('oOver').checked, redLight:$('oRed').checked, est:$('oEst').checked, tol:+$('oTol').value, farMin:+$('oFar').value, farSec:22 });
+
+/* ---------- tema ---------- */
+function applyTheme(t){ const g = t==='glass'; if (g) document.documentElement.dataset.theme='glass'; else delete document.documentElement.dataset.theme;
+  document.querySelector('meta[name=theme-color]').content = g ? '#0A0F1F' : '#15191E'; }
+try{ $('oTheme').value = localStorage.getItem('radar-sp-theme')==='glass' ? 'glass' : 'neutro'; }catch(e){}
+$('oTheme').addEventListener('change', e=>{ applyTheme(e.target.value); try{ localStorage.setItem('radar-sp-theme', e.target.value); }catch(x){} });
 
 /* ---------- voz ----------
  * No app nativo (Capacitor) a voz é a do iOS (AVSpeechSynthesizer), que fala com a tela bloqueada.
