@@ -36,7 +36,7 @@ Precisa de: um Mac com **Xcode** (App Store) e **Node.js 24** ou mais novo (`bre
    ```
    O último comando prepara o app e abre o projeto no Xcode (na primeira vez ele baixa os pacotes, o que leva 1 ou 2 minutos).
 2. No Xcode: **Xcode › Settings › Accounts › +** e entre com o seu Apple ID.
-3. No painel da esquerda, clique em **App**, abra a aba **Signing & Capabilities** e, em **Team**, escolha **Seu Nome (Personal Team)**. Se aparecer erro de Bundle Identifier, troque para algo único, por exemplo `br.com.boali.radarsp.mario`.
+3. No painel da esquerda, clique em **App**, abra a aba **Signing & Capabilities** e, em **Team**, escolha **Seu Nome (Personal Team)**. Se aparecer erro de Bundle Identifier, troque para algo único, por exemplo `com.mj.radarsp`.
 4. Ligue o iPhone no Mac pelo cabo, desbloqueie-o e toque em **Confiar**. Ative o **Modo de Desenvolvedor** no iPhone: Ajustes › Privacidade e Segurança › Modo de Desenvolvedor (a opção só aparece depois que o Xcode vê o iPhone; ele reinicia).
 5. No topo do Xcode, escolha o seu iPhone como destino e clique em **▶ (Run)**.
 6. Na primeira vez, o iPhone bloqueia o app de um desenvolvedor desconhecido: vá em Ajustes › Geral › VPN e Gerenciamento de Dispositivos, toque no seu Apple ID e em **Confiar**. Rode de novo pelo Xcode.

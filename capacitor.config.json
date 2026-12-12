@@ -1,9 +1,9 @@
 {
-  "appId": "br.com.boali.radarsp",
+  "appId": "com.mj.radarsp",
   "appName": "Radar SP",
   "webDir": "www",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#8B4E3B"
+    "backgroundColor": "#15191E"
   }
 }
