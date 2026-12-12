@@ -526,6 +526,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
     private var heading = 0.0
     private var speed = 0.0
     private var puck = false
+    private var settleUntil = Date.distantPast
 
     @objc func show(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -581,7 +582,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 let mg = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
                 if m.layoutMargins != mg {
                     m.layoutMargins = mg
-                    if self.following && self.hasPos { self.moveCamera(animated: false) }
+                    if self.following && self.hasPos && Date() >= self.settleUntil { self.moveCamera(animated: false) }
                 }
             }
             call.resolve()
@@ -628,19 +629,22 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             self.me.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lng)
             self.heading = heading; self.speed = speed; self.puck = puck; self.hasPos = true
             if puck && !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
-            if self.following && self.touching == 0 { self.moveCamera(animated: true) }
+            if self.following && self.touching == 0 && Date() >= self.settleUntil { self.moveCamera(animated: true) }
             self.rotateMe()
             call.resolve()
         }
     }
 
     /// Câmera na posição: mais rápido, mais de longe; o mapa gira para o rumo ficar para cima.
-    private func moveCamera(animated: Bool) {
-        guard let m = map, hasPos else { return }
-        let cam = puck
+    private func cameraNow() -> MKMapCamera {
+        puck
             ? MKMapCamera(lookingAtCenter: me.coordinate, fromDistance: min(1800.0, 550.0 + max(0, speed) * 45.0), pitch: 40, heading: heading)
             : MKMapCamera(lookingAtCenter: me.coordinate, fromDistance: 2500, pitch: 0, heading: 0)
-        m.setCamera(cam, animated: animated)
+    }
+
+    private func moveCamera(animated: Bool) {
+        guard let m = map, hasPos else { return }
+        m.setCamera(cameraNow(), animated: animated)
     }
 
     /// A seta da posição aponta para o rumo mesmo com o mapa solto (girado de outro jeito).
@@ -653,8 +657,16 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
     @objc func follow(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.following = true
-            if let m = self.map { for a in m.selectedAnnotations { m.deselectAnnotation(a, animated: false) } }
-            self.moveCamera(animated: true)
+            if let m = self.map {
+                for a in m.selectedAnnotations { m.deselectAnnotation(a, animated: false) }
+                if self.hasPos {
+                    // uma animação só, curta e contínua; enquanto ela roda, as leituras do GPS não mexem na câmera (era isso que fazia a volta engasgar)
+                    self.settleUntil = Date().addingTimeInterval(0.6)
+                    let cam = self.cameraNow()
+                    UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction],
+                                   animations: { m.camera = cam }, completion: nil)
+                }
+            }
             call.resolve()
         }
     }

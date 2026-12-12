@@ -925,7 +925,7 @@ function mapExplore(phase){ // a pessoa mexeu no mapa: para de seguir; a contage
 function mapRecenter(){
   if (!MAPV || !mapOn) return;
   mapFollow = true; recAt = 0; viewC = null; MAPV.follow().catch(()=>{}); followUi();
-  if (R){ mapRad = null; mapRadars(opt(), true); }
+  setTimeout(()=>{ if (R && mapFollow){ mapRad = null; mapRadars(opt(), true); } }, 800); // depois da animação de volta, para ela não engasgar
 }
 // radares no mapa: os da rota inteira, os em volta de você (2,5 km) e, com o mapa solto, os da região que está na tela
 let mapRad = null;
