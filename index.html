@@ -394,21 +394,30 @@ $('go').addEventListener('click', ()=>{
   say(R ? 'Avisos de radar ligados. Boa viagem.' : 'Avisos ligados. A base de radares ainda está carregando.', 1);
 });
 
-// Simulação: 1,4 km em linha reta até um radar real perto de você (ou da Av. Paulista), a 70 km/h
+// Simulação: vai de radar em radar perto de você (ou da Av. Paulista). Começa a 650 m de cada um,
+// anda acima do limite para ouvir os dois avisos e, ao passar, segue para o próximo. Tempo em velocidade 2x.
+function simPick(o, used){
+  let best=-1, bd=1e9;
+  for (let i=0;i<R.lat.length;i++){ if (used.has(i) || R.kind[i]!==0 || R.dir[i]<0 || !R.lim[i]) continue; const d=Core.dist(o.lat,o.lng,R.lat[i],R.lng[i]); if(d<bd){bd=d;best=i;} }
+  return best;
+}
 $('sim').addEventListener('click', ()=>{
   if (sim){ stopAll(); return; }
   if (!R){ showBanner('Espere a base de radares terminar de carregar.'); return; }
   stopAll(); unlockAudio(); alertState.clear();
-  const o = fix || { lat:-23.5614, lng:-46.6559 }; let best=-1, bd=1e9;
-  for (let i=0;i<R.lat.length;i++){ if (R.kind[i]!==0 || R.dir[i]<0 || !R.lim[i]) continue; const d=Core.dist(o.lat,o.lng,R.lat[i],R.lng[i]); if(d<bd){bd=d;best=i;} }
-  if (best<0) return;
-  const h = R.dir[best], v = 70/3.6; let s = 1400;
+  const used = new Set(); let cur = -1, s = 0, v = 0, h = 0, n = 0;
+  const next = () => {
+    cur = simPick(fix || { lat:-23.5614, lng:-46.6559 }, used); if (cur<0) return false;
+    used.add(cur); n++; h = R.dir[cur]; s = 650; v = (R.lim[cur] + 15) / 3.6; alertState.clear(); curLim = null; return true;
+  };
+  if (!next()) return;
   sim = { t: setInterval(()=>{
-    s -= v; if (s < -150){ stopAll(); say('Fim da simulação.',1); return; }
-    const p = Core.offset(R.lat[best], R.lng[best], h, -s);
+    s -= v; // cada passo = 1 s de viagem, a cada 0,5 s
+    if (s < -80){ if (n>=10 || !next()){ stopAll(); say('Fim da simulação.',1); return; } }
+    const p = Core.offset(R.lat[cur], R.lng[cur], h, -s);
     fix = { lat:p[0], lng:p[1], heading:h, speed:v, moving:true, accurate:true, acc:5 }; tick();
-  }, 1000) };
-  $('sim').textContent='Parar'; say('Simulação: indo até um radar de '+R.lim[best]+' quilômetros por hora.',1);
+  }, 500) };
+  $('sim').textContent='Parar'; say('Simulação ligada. Vou passar por 10 radares.',1);
 });
 $('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
 $('refresh').addEventListener('click', ()=>loadData(true));
