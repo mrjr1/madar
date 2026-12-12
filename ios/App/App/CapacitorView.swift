@@ -3,6 +3,7 @@ import SwiftUI
 import Capacitor
 import AVFoundation
 import CoreBluetooth
+import MapKit
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -12,11 +13,12 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Registra os plugins do próprio app (voz e Tripper Pod).
+/// Registra os plugins do próprio app (voz, Tripper Pod e rotas).
 class RadarBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoiceAlertPlugin())
         bridge?.registerPluginInstance(TripperPlugin())
+        bridge?.registerPluginInstance(RoutePlugin())
     }
 }
 
@@ -388,5 +390,82 @@ public class TripperPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelegat
             if let v = r.value { log("Pod → celular: " + v.map { String(format: "%02X", $0) }.joined(separator: " ")) }
         }
         if let first = requests.first { m.respond(to: first, withResult: .success) }
+    }
+}
+
+// MARK: - Busca de destino e rotas (Apple Maps)
+
+/// Busca lugares e calcula a rota de carro/moto com o MapKit (grátis, sem chave).
+/// Devolve os passos com texto, distância e pontos; a página transforma em setas (core.js › navBuild).
+@objc(RoutePlugin)
+public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "RoutePlugin"
+    public let jsName = "Route"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "search", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise)
+    ]
+    private var searching: MKLocalSearch?
+    private var directions: MKDirections?
+
+    @objc func search(_ call: CAPPluginCall) {
+        let query = call.getString("query") ?? ""
+        let lat = call.getDouble("lat") ?? -23.5505, lng = call.getDouble("lng") ?? -46.6333
+        DispatchQueue.main.async {
+            self.searching?.cancel()
+            let req = MKLocalSearch.Request()
+            req.naturalLanguageQuery = query
+            req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lng), latitudinalMeters: 80000, longitudinalMeters: 80000)
+            let s = MKLocalSearch(request: req)
+            self.searching = s
+            s.start { resp, err in
+                guard let items = resp?.mapItems, !items.isEmpty else {
+                    call.reject(err?.localizedDescription ?? "Nada encontrado"); return
+                }
+                var out: [[String: Any]] = []
+                for it in items.prefix(12) {
+                    let c = it.placemark.coordinate
+                    out.append(["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lng": c.longitude])
+                }
+                call.resolve(["results": out])
+            }
+        }
+    }
+
+    @objc func route(_ call: CAPPluginCall) {
+        guard let fLat = call.getDouble("fromLat"), let fLng = call.getDouble("fromLng"),
+              let tLat = call.getDouble("toLat"), let tLng = call.getDouble("toLng") else {
+            call.reject("Faltam as coordenadas"); return
+        }
+        let avoidTolls = call.getBool("avoidTolls") ?? false
+        let avoidHighways = call.getBool("avoidHighways") ?? false
+        DispatchQueue.main.async {
+            self.directions?.cancel()
+            let req = MKDirections.Request()
+            req.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: fLat, longitude: fLng)))
+            req.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: tLat, longitude: tLng)))
+            req.transportType = .automobile
+            req.requestsAlternateRoutes = false
+            req.tollPreference = avoidTolls ? .avoid : .any
+            req.highwayPreference = avoidHighways ? .avoid : .any
+            let d = MKDirections(request: req)
+            self.directions = d
+            d.calculate { resp, err in
+                guard let r = resp?.routes.first else {
+                    call.reject(err?.localizedDescription ?? "Rota não encontrada"); return
+                }
+                var steps: [[String: Any]] = []
+                for st in r.steps {
+                    let n = st.polyline.pointCount
+                    var cs = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0), count: n)
+                    st.polyline.getCoordinates(&cs, range: NSRange(location: 0, length: n))
+                    var pts: [Double] = []
+                    pts.reserveCapacity(n * 2)
+                    for c in cs { pts.append(c.latitude); pts.append(c.longitude) }
+                    steps.append(["text": st.instructions, "dist": st.distance, "pts": pts])
+                }
+                call.resolve(["distance": r.distance, "time": r.expectedTravelTime, "name": r.name, "steps": steps])
+            }
+        }
     }
 }

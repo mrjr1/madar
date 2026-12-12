@@ -238,14 +238,15 @@
   // aro em volta do ícone: acende conforme chega perto da manobra
   function podRing(m) { return m <= 10 ? 0x50 : m <= 20 ? 0x40 : m <= 45 ? 0x30 : m <= 70 ? 0x20 : m <= 95 ? 0x10 : 0; }
   /* Tela de navegação (10 11). o: { icon, dist (m), next (ícone pequeno, 0xFF = nada),
-   * ring (0..0x50, padrão pela distância), bottom (m, ou null = vazio), night } */
+   * ring (0..0x50, padrão pela distância), bottom (m, ou null = vazio), eta ([hora, minuto]), night } */
   function podNav(o) {
     var p = [0x10, 0x11, o.icon & 0xFF], d = podDist(o.dist || 0);
     p[3] = d[0]; p[4] = d[1]; p[5] = d[2];
     p[6] = (o.ring != null ? o.ring : podRing(o.dist || 0)) + (o.night ? 1 : 0);
     p[7] = o.next == null ? 0xFF : o.next & 0xFF;
     p[8] = 0xFF; p[9] = 0xFF; p[10] = 0x41;
-    if (o.bottom == null) { p[11] = p[12] = p[13] = 0xFF; } else { var b = podDist(o.bottom); p[11] = b[0]; p[12] = b[1]; p[13] = b[2]; }
+    if (o.eta) { p[11] = o.eta[0] & 0xFF; p[12] = o.eta[1] & 0xFF; p[13] = 0; } // hora de chegada (24 h)
+    else if (o.bottom == null) { p[11] = p[12] = p[13] = 0xFF; } else { var b = podDist(o.bottom); p[11] = b[0]; p[12] = b[1]; p[13] = b[2]; }
     return withCrc(p);
   }
   // Bússola: setores de 45° (N, NE, L, SE, S, SO, O, NO)
@@ -261,8 +262,102 @@
     return Math.floor(((h + 22.5) % 360) / 45) & 7;
   }
   var Tripper = { crc16: crc16, withCrc: withCrc, dist: podDist, ring: podRing, nav: podNav, compass: podCompass, sector: podSector,
-    STRAIGHT: 0x09, DEPART: 0x3C };
+    STRAIGHT: 0x09, DEPART: 0x3C, REROUTE: 0x1C };
 
-  var api = { Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor };
+
+  /* ---------- Navegação curva a curva ----------
+   * A rota vem do Apple Maps (plugin Route): passos com texto, distância e pontos.
+   * Aqui ela vira um caminho único com manobras; o ícone do Tripper sai do texto e do ângulo da curva. */
+  var ORD = { primeira: 1, segunda: 2, terceira: 3, quarta: 4, quinta: 5, sexta: 6, 'sétima': 7, oitava: 8, nona: 9,
+    first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 };
+  function navIcon(text, ang) {
+    var t = (text || '').toLowerCase(), L = /esquerda|\bleft\b/.test(t), Rg = /direita|\bright\b/.test(t), m;
+    var a = Math.abs(ang || 0), left = L !== Rg ? L : (ang || 0) < 0;
+    if (/rotatória|rotunda|roundabout|rotary/.test(t)) {
+      m = t.match(/(\d+)\s*[ªaº.]?\s*saída/) || t.match(/saída\s*(\d+)/) || t.match(/(\d+)(?:st|nd|rd|th)\s+exit/);
+      var n = m ? +m[1] : 0;
+      if (!n) for (var w in ORD) if (t.indexOf(w) >= 0) { n = ORD[w]; break; }
+      return n >= 1 && n <= 9 ? 0x32 + n - 1 : 0x31;
+    }
+    if (/retorno|meia[- ]volta|u-turn/.test(t)) return 0x3D;
+    if (/destino|chegou|chegada|arrive|destination/.test(t)) return L && !Rg ? 0x01 : Rg && !L ? 0x02 : 0x00;
+    if (/balsa|ferry/.test(t)) return 0x3E;
+    if (a < 70) {
+      if (/saída|rampa|\bexit\b|\bramp\b/.test(t)) return left ? 0x2E : 0x2D;
+      if (/mantenha|permaneça|\bkeep\b/.test(t)) return left ? 0x28 : 0x27;
+      if (/bifurcação|\bfork\b/.test(t)) return left ? 0x06 : 0x05;
+    }
+    var slight = /levemente|ligeiramente|suave|slight/.test(t), sharp = /acentuada|fechada|sharp/.test(t), turn = /vire|dobre|\bturn\b/.test(t);
+    if (!slight && !sharp && !turn) {
+      if (a < 20) return L !== Rg ? (left ? 0x18 : 0x19) : 0x09;
+      if (a >= 170) return 0x3D;
+      slight = a < 45; sharp = a > 120;
+    }
+    return slight ? (left ? 0x18 : 0x19) : sharp ? (left ? 0x16 : 0x17) : (left ? 0x14 : 0x15);
+  }
+  // Ícone pequeno (próxima manobra): alguns têm código próprio; chegada fica em branco
+  function navSmall(icon) {
+    if (icon <= 0x02) return 0xFF;
+    return icon === 0x28 || icon === 0x2E ? 0x2B : icon === 0x27 || icon === 0x2D ? 0x2C : icon;
+  }
+  function navPoint(nav, along) {
+    var c = nav.cum, n = c.length, lo = 0, hi = n - 1;
+    if (along <= 0) return nav.pts[0];
+    if (along >= c[n - 1]) return nav.pts[n - 1];
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (c[mid] <= along) lo = mid; else hi = mid; }
+    var f = (along - c[lo]) / ((c[hi] - c[lo]) || 1), a = nav.pts[lo], b = nav.pts[hi];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+  function navBearing(nav, a, b) { var p = navPoint(nav, a), q = navPoint(nav, b); return bearing(p[0], p[1], q[0], q[1]); }
+  /* route: { distance, time, steps: [{ text, dist, pts: [lat, lng, lat, lng, ...] }] }
+   * A instrução de cada passo vale no começo do trecho dele (o 1º passo é só a saída). */
+  function navBuild(route) {
+    var pts = [], cum = [], marks = [], i, j;
+    (route.steps || []).forEach(function (st, si) {
+      var start = pts.length ? pts.length - 1 : 0, f = st.pts || [];
+      for (j = 0; j + 1 < f.length; j += 2) {
+        var la = f[j], lo = f[j + 1], last = pts[pts.length - 1];
+        if (last && dist(last[0], last[1], la, lo) < 0.5) continue;
+        pts.push([la, lo]);
+      }
+      marks.push({ idx: start, text: (st.text || '').trim(), first: si === 0 });
+    });
+    if (pts.length < 2) return null;
+    cum[0] = 0;
+    for (i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    var nav = { pts: pts, cum: cum, total: cum[cum.length - 1], time: route.time || 0, man: [], start: '' };
+    marks.forEach(function (m) {
+      if (m.first) { nav.start = m.text; return; }
+      if (!m.text) return;
+      var at = cum[Math.min(m.idx, cum.length - 1)];
+      var ang = at > 5 && at < nav.total - 5 ? ((navBearing(nav, at + 3, at + 30) - navBearing(nav, at - 30, at - 3) + 540) % 360) - 180 : 0;
+      nav.man.push({ at: at, text: m.text, icon: navIcon(m.text, ang), ang: Math.round(ang) });
+    });
+    var lastM = nav.man[nav.man.length - 1];
+    if (lastM && lastM.icon <= 0x02) { lastM.at = nav.total; lastM.last = true; } // chegada: vale no fim do caminho
+    else nav.man.push({ at: nav.total, text: 'Você chegou ao destino', icon: 0x00, ang: 0, last: true });
+    nav.man.sort(function (a, b) { return a.at - b.at; });
+    return nav;
+  }
+  /* Onde estou na rota. st guarda o último trecho para não pular para outro pedaço da rota que passe perto. */
+  function navProgress(nav, pos, st) {
+    var pts = nav.pts, n = pts.length, best = null, kx = Math.cos(pos.lat * D2R) * D2R * R, ky = D2R * R;
+    function scan(a, b) {
+      for (var i = a; i <= b; i++) {
+        var ax = (pts[i][1] - pos.lng) * kx, ay = (pts[i][0] - pos.lat) * ky, bx = (pts[i + 1][1] - pos.lng) * kx, by = (pts[i + 1][0] - pos.lat) * ky;
+        var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+        var px = ax + dx * t, py = ay + dy * t, d = Math.sqrt(px * px + py * py);
+        if (!best || d < best.d) best = { d: d, i: i, t: t };
+      }
+    }
+    if (st.seg != null) scan(Math.max(0, st.seg - 5), Math.min(n - 2, st.seg + 60));
+    if (!best || best.d > 60) scan(0, n - 2);
+    st.seg = best.i;
+    var along = nav.cum[best.i] + best.t * (nav.cum[best.i + 1] - nav.cum[best.i]), k = 0;
+    while (k < nav.man.length - 1 && nav.man[k].at <= along - 12) k++;
+    return { along: along, off: best.d, k: k, distTo: Math.max(0, nav.man[k].at - along), remain: Math.max(0, nav.total - along) };
+  }
+
+  var api = { navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
