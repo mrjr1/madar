@@ -225,13 +225,38 @@ html[data-theme=glass] body.map :is(.rb,.search,.sheet,.chip){background:linear-
 html[data-theme=glass] body.map .navc{background:linear-gradient(140deg,rgba(80,140,250,.96),rgba(47,111,222,.9))}
 html[data-theme=glass] body.map .banner{background:linear-gradient(140deg,rgba(80,140,250,.95),rgba(47,111,222,.85))}
 html[data-theme=glass] .sign{box-shadow:inset 0 2px 6px rgba(0,0,0,.18),0 0 0 1px rgba(255,255,255,.35),0 12px 34px rgba(0,0,0,.45)}
+/* ---------- Tema Clássico (Conteúdo BOALI · Boali & co) ----------
+ * Cara de moto dos anos 60, igual ao emblema do ícone: creme, vinho e filete dourado.
+ * Só troca as cores de base e alguns detalhes; a placa de limite continua vermelha de trânsito para leitura rápida. */
+html[data-theme=classico]{--asphalt:#141414;--card:#23201B;--paper:#F1E6CC;--muted:#B5A98C;--red:#9C2A22;--amber:#E0B04E;--green:#6F9A5B;--blue:#1E5A45;--gold:#C9A24B}
+html[data-theme=classico][data-classic=verde]{--asphalt:#0F2D22;--card:#173D2F;--muted:#B9C2A6;--blue:#6E5320}
+html[data-theme=classico][data-classic=vinho]{--asphalt:#2B0D0D;--card:#431414;--muted:#CDB3A0;--red:#B5352B}
+html[data-theme=classico] .sign{border-color:#D7261E;background:#FBF6E6;color:#141414}
+html[data-theme=classico] .sign small{color:#141414}
+html[data-theme=classico] :is(.rb,.search,.chip,.sheet,.navc,.banner,.recp){box-shadow:0 0 0 1px rgba(201,162,75,.55),0 8px 22px rgba(0,0,0,.45)}
+html[data-theme=classico] .page header .rb,html[data-theme=classico] body:not(.map) .sheet{box-shadow:none}
+html[data-theme=classico] :is(.dhead h2,.page header h2,.navc h2,summary){font-family:'Bodoni 72',Didot,'Iowan Old Style',Georgia,serif;letter-spacing:.01em}
+html[data-theme=classico] .dhead h2{color:var(--gold);font-size:28px}
+html[data-theme=classico] .btn{text-transform:uppercase;letter-spacing:.08em;font-size:15px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(201,162,75,.6)}
+html[data-theme=classico] .btn.alt{font-size:13.5px}
+html[data-theme=classico] .next:not(.idle):not(.hot){background:var(--paper);color:#141414}
+html[data-theme=classico] .next:not(.idle):not(.hot) :is(p,.d small){color:#141414}
+html[data-theme=classico] .next.idle{background:rgba(241,230,204,.08)}
+html[data-theme=classico] :is(.dhead,.dlist hr){border-color:rgba(201,162,75,.35)}
+html[data-theme=classico] .dlist hr{background:rgba(201,162,75,.35)}
+html[data-theme=classico] .mi i{color:var(--gold)}
+html[data-theme=classico] :is(.dest input,label.row select){background:var(--paper);color:#141414}
+html:not([data-theme=classico]) .onlyClassic{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 </style>
-<script>/* Conteúdo BOALI · Boali & co — aplica o tema salvo antes de desenhar a tela */
-try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.documentElement, b=localStorage.getItem('radar-sp-glassbg')||'grafite', k=localStorage.getItem('radar-sp-glassop');
-  h.dataset.theme='glass'; h.dataset.glassbg=b; if (k!=null) h.style.setProperty('--gop', k/100);
-  document.querySelector('meta[name=theme-color]').content={preto:'#000000',azul:'#070B16',aurora:'#0A0F1F'}[b]||'#0B0D11'; } }catch(e){}</script>
+<script>/* Conteúdo BOALI · Boali & co — aplica o tema salvo antes de desenhar a tela (sem nada salvo: Clássico) */
+try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'classico', mc=document.querySelector('meta[name=theme-color]');
+  if (t==='glass'){ var b=localStorage.getItem('radar-sp-glassbg')||'grafite', k=localStorage.getItem('radar-sp-glassop');
+    h.dataset.theme='glass'; h.dataset.glassbg=b; if (k!=null) h.style.setProperty('--gop', k/100);
+    mc.content={preto:'#000000',azul:'#070B16',aurora:'#0A0F1F'}[b]||'#0B0D11'; }
+  else if (t==='classico'){ var c=localStorage.getItem('radar-sp-classic')||'preto'; h.dataset.theme='classico'; h.dataset.classic=c;
+    mc.content={verde:'#0F2D22',vinho:'#2B0D0D'}[c]||'#141414'; } }catch(e){}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -398,7 +423,9 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Aparência</h2></header>
   <div class="pbody"><div class="opts">
     <label class="row">Tema
-      <select id="oTheme"><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
+      <select id="oTheme"><option value="classico">Clássico</option><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
+    <label class="row onlyClassic">Cor do clássico
+      <select id="oClassic"><option value="preto">Preto e dourado</option><option value="verde">Verde inglês</option><option value="vinho">Vinho</option></select></label>
     <label class="row onlyGlass">Fundo do vidro
       <select id="oGlassBg"><option value="grafite">Grafite (sóbrio)</option><option value="preto">Preto liso</option><option value="azul">Azul escuro</option><option value="aurora">Colorido</option></select></label>
     <label class="row onlyGlass">Intensidade do fundo <input type="range" id="oGlassOp" min="0" max="100" step="5" value="60"></label>
@@ -462,18 +489,23 @@ const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:
 
 /* ---------- tema ---------- */
 const GLASS_BASE = { grafite:'#0B0D11', preto:'#000000', azul:'#070B16', aurora:'#0A0F1F' };
+const CLASSIC_BASE = { preto:'#141414', verde:'#0F2D22', vinho:'#2B0D0D' };
 function applyTheme(){
-  const h = document.documentElement, g = $('oTheme').value==='glass', b = GLASS_BASE[$('oGlassBg').value] ? $('oGlassBg').value : 'grafite';
+  const h = document.documentElement, t = $('oTheme').value, g = t==='glass', b = GLASS_BASE[$('oGlassBg').value] ? $('oGlassBg').value : 'grafite';
+  const c = CLASSIC_BASE[$('oClassic').value] ? $('oClassic').value : 'preto';
+  delete h.dataset.theme; delete h.dataset.glassbg; delete h.dataset.classic; h.style.removeProperty('--gop');
   if (g){ h.dataset.theme='glass'; h.dataset.glassbg=b; h.style.setProperty('--gop', $('oGlassOp').value/100); }
-  else { delete h.dataset.theme; delete h.dataset.glassbg; h.style.removeProperty('--gop'); }
+  else if (t==='classico'){ h.dataset.theme='classico'; h.dataset.classic=c; }
   $('oGlassOp').disabled = b==='preto'; // preto liso não tem luz de fundo para regular
-  document.querySelector('meta[name=theme-color]').content = g ? GLASS_BASE[b] : '#15191E';
+  document.querySelector('meta[name=theme-color]').content = g ? GLASS_BASE[b] : t==='classico' ? CLASSIC_BASE[c] : '#15191E';
 }
-try{ $('oTheme').value = localStorage.getItem('radar-sp-theme')==='glass' ? 'glass' : 'neutro';
+try{ const t0 = localStorage.getItem('radar-sp-theme'); $('oTheme').value = t0==='glass' || t0==='neutro' ? t0 : 'classico';
+  $('oClassic').value = localStorage.getItem('radar-sp-classic') || 'preto'; if (!$('oClassic').value) $('oClassic').value = 'preto';
   $('oGlassBg').value = localStorage.getItem('radar-sp-glassbg') || 'grafite'; if (!$('oGlassBg').value) $('oGlassBg').value = 'grafite';
   const k = localStorage.getItem('radar-sp-glassop'); if (k!=null) $('oGlassOp').value = k; }catch(e){}
 applyTheme();
-const saveTheme = () => { applyTheme(); try{ localStorage.setItem('radar-sp-theme', $('oTheme').value); localStorage.setItem('radar-sp-glassbg', $('oGlassBg').value); localStorage.setItem('radar-sp-glassop', $('oGlassOp').value); }catch(x){} };
+const saveTheme = () => { applyTheme(); try{ localStorage.setItem('radar-sp-theme', $('oTheme').value); localStorage.setItem('radar-sp-classic', $('oClassic').value); localStorage.setItem('radar-sp-glassbg', $('oGlassBg').value); localStorage.setItem('radar-sp-glassop', $('oGlassOp').value); }catch(x){} };
+$('oClassic').addEventListener('change', saveTheme);
 $('oTheme').addEventListener('change', saveTheme); $('oGlassBg').addEventListener('change', saveTheme);
 $('oGlassOp').addEventListener('input', applyTheme); $('oGlassOp').addEventListener('change', saveTheme);
 
