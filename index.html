@@ -482,6 +482,7 @@ function tick(){
   if (over){ if(!overSince) overSince=Date.now(); if (o.over && Date.now()-overSince>4000 && Date.now()-lastOverSay>45000){ lastOverSay=Date.now(); say('Acima do limite. '+curLim.lim, 2); } }
   else overSince = 0;
 
+  mapRadars(o);
   // radares
   const ahead = Core.radarsAhead(R, fix, 1200).filter(r=>r.kind!==2 || o.redLight);
   Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ say(a.text, a.level); if (a.level===1 && trip && !sim) trip.radars++; });
@@ -621,8 +622,20 @@ function mapSync(){
   if (!MAPV) return;
   const want = $('oMap').checked && (watchId!=null || !!sim);
   document.body.classList.toggle('map', want);
-  if (want){ const r = $('mapSlot').getBoundingClientRect(); MAPV.show({ top:r.top, left:r.left, width:r.width, height:r.height }).catch(()=>{}); if (!mapOn){ mapOn = true; mapRoute(); } }
+  if (want){ const r = $('mapSlot').getBoundingClientRect(); MAPV.show({ top:r.top, left:r.left, width:r.width, height:r.height }).catch(()=>{}); if (!mapOn){ mapOn = true; mapRad = null; mapRoute(); } }
   else if (mapOn){ mapOn = false; MAPV.hide().catch(()=>{}); }
+}
+// radares em volta (2,5 km) marcados no mapa; reenvia a cada 600 m andados
+let mapRad = null;
+function mapRadars(o){
+  if (!MAPV || !mapOn || !R || document.hidden) return;
+  const key = o.redLight ? 1 : 0;
+  if (mapRad && mapRad.key===key && Core.dist(mapRad.lat, mapRad.lng, fix.lat, fix.lng) < 600) return;
+  mapRad = { lat:fix.lat, lng:fix.lng, key };
+  const list = [];
+  Core.near(R, fix.lat, fix.lng, 2500, (i, d)=>{ if (R.kind[i]!==2 || o.redLight) list.push({ d, lat:R.lat[i], lng:R.lng[i], kind:R.kind[i], lim:R.lim[i] }); });
+  list.sort((a,b)=>a.d-b.d);
+  MAPV.setRadars({ radars: list.slice(0,120).map(r=>({ lat:r.lat, lng:r.lng, kind:r.kind, lim:r.lim })) }).catch(()=>{});
 }
 function mapRoute(){
   if (!MAPV || !mapOn) return;

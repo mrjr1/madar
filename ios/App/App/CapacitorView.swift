@@ -483,8 +483,10 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
         CAPPluginMethod(name: "show", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setRoute", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setPosition", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setPosition", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setRadars", returnType: CAPPluginReturnPromise)
     ]
+    private var radars: [RadarPin] = []
     private var map: MKMapView?
     private let me = MKPointAnnotation()
     private var meAdded = false
@@ -577,7 +579,40 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
         return MKOverlayRenderer(overlay: overlay)
     }
 
+    /// radars: [{ lat, lng, kind (0 fixo, 1 trecho, 2 semáforo), lim }] — troca todos os marcadores de radar.
+    @objc func setRadars(_ call: CAPPluginCall) {
+        let list = call.getArray("radars")?.compactMap { $0 as? [String: Any] } ?? []
+        DispatchQueue.main.async {
+            guard let m = self.map else { call.resolve(); return }
+            m.removeAnnotations(self.radars)
+            var pins: [RadarPin] = []
+            for r in list {
+                guard let la = (r["lat"] as? NSNumber)?.doubleValue, let lo = (r["lng"] as? NSNumber)?.doubleValue else { continue }
+                let p = RadarPin()
+                p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
+                p.kind = (r["kind"] as? NSNumber)?.intValue ?? 0
+                p.lim = (r["lim"] as? NSNumber)?.intValue ?? 0
+                p.title = p.kind == 1 ? "Radar de trecho" : p.kind == 2 ? "Radar de semáforo" : "Radar"
+                pins.append(p)
+            }
+            self.radars = pins
+            m.addAnnotations(pins)
+            call.resolve()
+        }
+    }
+
     public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        if let r = annotation as? RadarPin {
+            let id = "radar"
+            let v = (mapView.dequeueReusableAnnotationView(withIdentifier: id) as? MKMarkerAnnotationView) ?? MKMarkerAnnotationView(annotation: r, reuseIdentifier: id)
+            v.annotation = r
+            v.markerTintColor = r.kind == 1 ? UIColor.systemOrange : r.kind == 2 ? UIColor.systemPurple : UIColor.systemRed
+            v.glyphText = r.lim > 0 ? String(r.lim) : "!"
+            v.glyphImage = nil
+            v.titleVisibility = .hidden
+            v.displayPriority = .defaultHigh
+            return v
+        }
         guard annotation === me else { return nil }
         let id = "me"
         let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: annotation, reuseIdentifier: id)
@@ -587,4 +622,10 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
         v.displayPriority = .required
         return v
     }
+}
+
+/// Marcador de radar no mapa: vermelho (fixo), laranja (trecho) ou roxo (semáforo), com o limite dentro.
+class RadarPin: MKPointAnnotation {
+    var kind = 0
+    var lim = 0
 }
