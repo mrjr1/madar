@@ -1,5 +1,5 @@
 # Conteúdo BOALI · Boali & co — Radar SP
-# Atualiza data/trechos-SP.bin.gz toda semana a partir da release mais nova do Pardal.
+# Atualiza data/trechos-SP.bin.gz e data/radares-SP.csv toda semana a partir da release mais nova do Pardal.
 name: Atualizar trechos de limite
 on:
   schedule:
@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 scripts/build_trechos.py
+      - name: Copia radares de SP (usada dentro do app iOS)
+        run: curl -fsSL -o data/radares-SP.csv https://raw.githubusercontent.com/Murkiriel/pardal/HEAD/estados/SP/radares.csv
       - name: Commit se mudou
         run: |
           if [ -n "$(git status --porcelain data)" ]; then

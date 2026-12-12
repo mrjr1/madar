@@ -15,3 +15,33 @@ Não é fonte oficial: a sinalização da via sempre prevalece.
 
 ## Publicar no GitHub Pages
 Settings › Pages › Source: *Deploy from a branch* › Branch `main`, pasta `/ (root)` › Save. O endereço fica `https://<usuario>.github.io/radar-sp/`.
+
+## App iOS nativo (avisos com a tela bloqueada)
+
+O mesmo app empacotado com [Capacitor](https://capacitorjs.com) 9. No iPhone ele usa:
+- **GPS em segundo plano** (`@capacitor-community/background-geolocation`, modo `location`): os avisos continuam com a tela bloqueada ou com outro app na frente.
+- **Voz nativa do iOS** (`@capacitor-community/text-to-speech`, modo `audio`): fala por cima da música, abaixando o volume dela.
+- Uma cópia da base dentro do app, para funcionar sem internet desde o primeiro uso; com internet, ele busca a base mais nova (radares no Pardal, trechos em `https://mrjr1.github.io/madar/data/`).
+
+### Instalar no seu iPhone com Apple ID grátis (sem conta paga)
+
+Precisa de: um Mac com **Xcode** (App Store) e **Node.js 24** ou mais novo (`brew install node` ou nodejs.org), e um cabo para o iPhone.
+
+1. No Terminal:
+   ```sh
+   git clone https://github.com/mrjr1/madar.git
+   cd madar
+   npm install
+   npm run ios
+   ```
+   O último comando prepara o app e abre o projeto no Xcode (na primeira vez ele baixa os pacotes, o que leva 1 ou 2 minutos).
+2. No Xcode: **Xcode › Settings › Accounts › +** e entre com o seu Apple ID.
+3. No painel da esquerda, clique em **App**, abra a aba **Signing & Capabilities** e, em **Team**, escolha **Seu Nome (Personal Team)**. Se aparecer erro de Bundle Identifier, troque para algo único, por exemplo `br.com.boali.radarsp.mario`.
+4. Ligue o iPhone no Mac pelo cabo, desbloqueie-o e toque em **Confiar**. Ative o **Modo de Desenvolvedor** no iPhone: Ajustes › Privacidade e Segurança › Modo de Desenvolvedor (a opção só aparece depois que o Xcode vê o iPhone; ele reinicia).
+5. No topo do Xcode, escolha o seu iPhone como destino e clique em **▶ (Run)**.
+6. Na primeira vez, o iPhone bloqueia o app de um desenvolvedor desconhecido: vá em Ajustes › Geral › VPN e Gerenciamento de Dispositivos, toque no seu Apple ID e em **Confiar**. Rode de novo pelo Xcode.
+7. No app, toque em **Iniciar** e, quando o iOS perguntar, permita a localização **Sempre** (ou em Ajustes › Radar SP › Localização › Sempre).
+
+**Limites do Apple ID grátis:** a instalação vale **7 dias**. Depois disso o app não abre até você ligar o iPhone no Mac e clicar ▶ de novo (os ajustes ficam salvos). No máximo 3 apps instalados assim ao mesmo tempo. Com a conta paga (US$ 99/ano) a instalação vale 1 ano e dá para usar o TestFlight.
+
+Para atualizar o app depois de mudanças no repositório: `git pull && npm install && npm run ios` e ▶ no Xcode.

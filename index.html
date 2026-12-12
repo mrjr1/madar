@@ -71,6 +71,7 @@ label.row select{font-size:16px;background:var(--areia);color:var(--cacau);borde
 .help li{margin-bottom:6px}
 footer{font-size:12px;color:var(--telha);line-height:1.5;margin-top:auto}
 footer a{color:var(--areia)}
+body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -123,7 +124,17 @@ footer a{color:var(--areia)}
     </div>
   </details>
 
-  <details>
+  <details class="onlyNative">
+    <summary>Como usar (app)</summary>
+    <ol class="help">
+      <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Radar SP › Localização › Sempre).</li>
+      <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Radar SP usa o GPS.</li>
+      <li>Toque em <b>Parar</b> ao chegar, para economizar bateria.</li>
+      <li>Voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> e escolha em Ajustes › Voz aqui no app.</li>
+    </ol>
+  </details>
+
+  <details class="onlyWeb">
     <summary>Como usar no iPhone</summary>
     <ol class="help">
       <li>Abra no Safari, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Assim ele abre em tela cheia.</li>
@@ -160,27 +171,34 @@ function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]
 loadOpts(); OPT_IDS.forEach(id=>$(id).addEventListener('change',saveOpts));
 const opt = () => ({ voice:$('oVoice').checked, limit:$('oLimit').checked, over:$('oOver').checked, redLight:$('oRed').checked, est:$('oEst').checked, tol:+$('oTol').value, farMin:+$('oFar').value, farSec:22 });
 
-/* ---------- voz ---------- */
-/* Escolha da voz. No iOS a lista de vozes chega atrasada (às vezes só depois do 1º toque)
- * e o idioma pode vir como "pt_BR"; sem uma voz escolhida, o iPhone usa a voz padrão do sistema. */
-let voice = null;
-const normLang = v => (v.lang||'').replace('_','-').toLowerCase();
-function ptVoices(){ return speechSynthesis.getVoices().filter(v=>normLang(v).startsWith('pt')); }
-function pickVoice(){
-  const vs = ptVoices(); if (!vs.length) return;
-  let saved = null; try{ saved = localStorage.getItem('radar-sp-voice'); }catch(e){}
-  const br = vs.filter(v=>normLang(v)==='pt-br');
-  voice = vs.find(v=>v.voiceURI===saved) || br.find(v=>/premium|enhanced|aprimorad/i.test(v.name+v.voiceURI)) || br.find(v=>/Luciana|Felipe/i.test(v.name)) || br[0] || vs[0];
-  const sel = $('oVoz'); sel.innerHTML = '';
-  vs.sort((a,b)=>(normLang(b)==='pt-br')-(normLang(a)==='pt-br') || a.name.localeCompare(b.name)).forEach(v=>{
-    const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = v.name + (normLang(v)==='pt-br' ? '' : ' ('+v.lang+')'); sel.append(o); });
-  sel.value = voice.voiceURI;
+/* ---------- voz ----------
+ * No app nativo (Capacitor) a voz é a do iOS (AVSpeechSynthesizer), que fala com a tela bloqueada.
+ * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
+const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const TTS = NATIVE ? CAP.registerPlugin('TextToSpeech') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
+let voice = null, voiceList = [];
+const normLang = l => (l||'').replace('_','-').toLowerCase();
+async function loadVoices(){
+  if (NATIVE){ try{ const r = await TTS.getSupportedVoices(); return r.voices.map((v,i)=>({ id:String(i), idx:i, name:v.name, lang:v.lang, uri:v.voiceURI||'' })); }catch(e){ return []; } }
+  return 'speechSynthesis' in window ? speechSynthesis.getVoices().map(v=>({ id:v.voiceURI, v, name:v.name, lang:v.lang, uri:v.voiceURI })) : [];
 }
-if ('speechSynthesis' in window){
-  pickVoice(); speechSynthesis.onvoiceschanged = pickVoice;
+async function pickVoice(){
+  const vs = (await loadVoices()).filter(v=>normLang(v.lang).startsWith('pt')); if (!vs.length) return;
+  voiceList = vs;
+  let saved = null; try{ saved = localStorage.getItem(NATIVE ? 'radar-sp-voice-n' : 'radar-sp-voice'); }catch(e){}
+  const br = vs.filter(v=>normLang(v.lang)==='pt-br');
+  voice = vs.find(v=>v.id===saved) || br.find(v=>/premium|enhanced|aprimorad/i.test(v.name+v.uri)) || br.find(v=>/Luciana|Felipe/i.test(v.name)) || br[0] || vs[0];
+  const sel = $('oVoz'); sel.innerHTML = '';
+  vs.slice().sort((a,b)=>(normLang(b.lang)==='pt-br')-(normLang(a.lang)==='pt-br') || a.name.localeCompare(b.name)).forEach(v=>{
+    const o = document.createElement('option'); o.value = v.id; o.textContent = v.name + (/premium/i.test(v.uri)?' (Premium)':/enhanced/i.test(v.uri)?' (Aprimorada)':'') + (normLang(v.lang)==='pt-br' ? '' : ' ('+v.lang+')'); sel.append(o); });
+  sel.value = voice.id;
+}
+pickVoice();
+if (!NATIVE && 'speechSynthesis' in window){
+  speechSynthesis.onvoiceschanged = pickVoice;
   let tries = 0; const t = setInterval(()=>{ if (voice || ++tries>20) clearInterval(t); else pickVoice(); }, 500);
 }
-$('oVoz').addEventListener('change', e=>{ voice = ptVoices().find(v=>v.voiceURI===e.target.value) || voice; try{ localStorage.setItem('radar-sp-voice', e.target.value); }catch(x){} say('Radar em 500 metros. Limite 60.',1); });
+$('oVoz').addEventListener('change', e=>{ voice = voiceList.find(v=>v.id===e.target.value) || voice; try{ localStorage.setItem(NATIVE ? 'radar-sp-voice-n' : 'radar-sp-voice', e.target.value); }catch(x){} say('Radar em 500 metros. Limite 60.',1); });
 let actx = null;
 function chime(level){
   try{ if(!actx) return; const t=actx.currentTime, o=actx.createOscillator(), g=actx.createGain();
@@ -189,14 +207,20 @@ function chime(level){
     o.start(t); o.stop(t+.3); }catch(e){}
 }
 function say(text, level){
-  if (!opt().voice || !('speechSynthesis' in window)) return;
+  if (!opt().voice) return;
+  if (NATIVE){
+    TTS.speak({ text, lang: voice ? voice.lang : 'pt-BR', voice: voice ? voice.idx : undefined, rate: 1.0, category: 'playback', queueStrategy: level>1 ? 0 : 1 }).catch(()=>{});
+    return;
+  }
+  if (!('speechSynthesis' in window)) return;
   chime(level||1);
   if (!voice) pickVoice();
-  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice){ u.voice=voice; u.lang=voice.lang; } u.rate=1.05; u.volume=1;
+  const u = new SpeechSynthesisUtterance(text); u.lang='pt-BR'; if(voice){ u.voice=voice.v; u.lang=voice.lang; } u.rate=1.05; u.volume=1;
   if (level>1) speechSynthesis.cancel(); // aviso urgente passa na frente
   setTimeout(()=>speechSynthesis.speak(u), 300);
 }
 function unlockAudio(){
+  if (NATIVE) return;
   try{ if (navigator.audioSession) navigator.audioSession.type = 'transient'; }catch(e){}
   try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){}
   try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }catch(e){}
@@ -209,10 +233,15 @@ async function readWithProgress(res, total, done){
   for(;;){ const {done:d,value} = await rd.read(); if(d) break; parts.push(value); n+=value.length; done(n,total); }
   return new Blob(parts);
 }
+let bundled = null; // no app nativo: sha256 da cópia que vem dentro do app
 async function getFile(cache, url, sha, metaKey, meta, force, label, total, onProg){
   // usa a cópia do aparelho se o sha não mudou; senão baixa de novo
   const hit = cache && await cache.match(url);
   if (hit && !force && meta[metaKey]===sha) return hit.blob();
+  if (NATIVE && !force){
+    try{ bundled = bundled || await (await fetch('data/bundled.json')).json(); }catch(e){ bundled = {}; }
+    if (bundled[metaKey]===sha){ const r = await fetch(bundled.files[metaKey]); if (r.ok){ meta[metaKey]=sha; return r.blob(); } }
+  }
   const res = await fetch(url,{cache:'no-store'}); if(!res.ok) throw new Error('HTTP '+res.status);
   const blob = await readWithProgress(res, total, onProg);
   if (cache) await cache.put(url, new Response(blob));
@@ -221,13 +250,14 @@ async function getFile(cache, url, sha, metaKey, meta, force, label, total, onPr
 async function loadData(force){
   let meta = {}; try{ meta = JSON.parse(localStorage.getItem('radar-sp-meta')||'{}'); }catch(e){}
   const cache = 'caches' in window ? await caches.open('radar-sp-data') : null;
-  const RURL = RAW+FILES.radars, SURL = new URL('data/trechos-SP.bin.gz', location.href).href;
+  const DATA = NATIVE ? 'https://mrjr1.github.io/madar/data/' : new URL('data/', location.href).href;
+  const RURL = RAW+FILES.radars, SURL = DATA+'trechos-SP.bin.gz';
   let rBlob = null, sBlob = null;
   try{
     $('dataInfo').textContent = 'Conferindo se há base nova…';
     const [cat, seg] = await Promise.all([
       fetch(RAW+'catalogo.json',{cache:'no-store'}).then(r=>r.json()),
-      fetch('data/trechos-SP.json',{cache:'no-store'}).then(r=>r.json()) ]);
+      fetch(DATA+'trechos-SP.json',{cache:'no-store'}).then(r=>r.json()) ]);
     const sp = cat.ufs.SP, total = sp.cameras.bytes + seg.gz_bytes, got=[0,0];
     const prog = i => n => { got[i]=n; const s=got[0]+got[1]; if (s>0){ setBar(Math.min(1,s/total)); $('dataInfo').textContent = `Baixando base de SP: ${(s/1e6).toFixed(1)} de ${(total/1e6).toFixed(1)} MB`; } };
     [rBlob, sBlob] = await Promise.all([
@@ -237,7 +267,10 @@ async function loadData(force){
     try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
   }catch(e){ console.warn('sem rede ou falha ao conferir', e); }
   if (!rBlob || !sBlob){
-    const a = cache && await cache.match(RURL), b = cache && await cache.match(SURL);
+    let a = cache && await cache.match(RURL), b = cache && await cache.match(SURL);
+    if ((!a || !b) && NATIVE){ // cópia que vem dentro do app
+      try{ a = await fetch('data/radares-SP.csv'); b = await fetch('data/trechos-SP.bin.gz'); if(!a.ok||!b.ok) a=b=null; meta.built = meta.built || null; }catch(e){ a=b=null; }
+    }
     if (!a || !b){ setBar(null); $('dataInfo').textContent = 'Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'; return; }
     rBlob = await a.blob(); sBlob = await b.blob();
   }
@@ -322,13 +355,13 @@ function tick(){
 /* ---------- tela ligada ---------- */
 async function keepAwake(){ try{ if ('wakeLock' in navigator && document.visibilityState==='visible') wake = await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange', ()=>{
-  if (document.visibilityState==='visible' && (watchId!=null||sim)){ keepAwake(); lastFix=null;
+  if (!NATIVE && document.visibilityState==='visible' && (watchId!=null||sim)){ keepAwake(); lastFix=null;
     showBanner('O app ficou em segundo plano: os avisos pararam nesse tempo. Mantenha-o aberto na tela.'); setTimeout(()=>showBanner(''),8000); }
 });
 
 /* ---------- iniciar / parar ---------- */
 function stopAll(){
-  if (watchId!=null) navigator.geolocation.clearWatch(watchId); watchId=null;
+  if (watchId!=null){ if (NATIVE) BGEO.removeWatcher({ id: watchId }).catch(()=>{}); else navigator.geolocation.clearWatch(watchId); } watchId=null;
   if (sim){ clearInterval(sim.t); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
@@ -337,8 +370,17 @@ function stopAll(){
 $('go').addEventListener('click', ()=>{
   if (watchId!=null || sim){ stopAll(); return; }
   unlockAudio(); keepAwake(); alertState.clear(); lastFix=null; heading=null;
-  if (!('geolocation' in navigator)){ showBanner('Este navegador não oferece GPS.'); return; }
-  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+  if (NATIVE){
+    watchId = 'pendente';
+    BGEO.addWatcher({ backgroundMessage: 'Avisando sobre radares à frente.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: false, distanceFilter: 0 },
+      (loc, err) => {
+        if (err){ onErr({ code: err.code==='NOT_AUTHORIZED' ? 1 : 2, message: err.message||String(err) }); if (err.code==='NOT_AUTHORIZED') BGEO.openSettings().catch(()=>{}); return; }
+        if (loc) onPos({ coords:{ latitude:loc.latitude, longitude:loc.longitude, accuracy:loc.accuracy, speed:loc.speed, heading:loc.bearing }, timestamp: loc.time });
+      }).then(id => { if (watchId==='pendente') watchId = id; else BGEO.removeWatcher({ id }).catch(()=>{}); });
+  } else {
+    if (!('geolocation' in navigator)){ showBanner('Este navegador não oferece GPS.'); return; }
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+  }
   $('go').textContent='Parar'; $('go').className='btn stop';
   say(R ? 'Avisos de radar ligados. Boa viagem.' : 'Avisos ligados. A base de radares ainda está carregando.', 1);
 });
@@ -359,10 +401,11 @@ $('sim').addEventListener('click', ()=>{
   }, 1000) };
   $('sim').textContent='Parar'; say('Simulação: indo até um radar de '+R.lim[best]+' quilômetros por hora.',1);
 });
-$('testVoice').addEventListener('click', ()=>{ unlockAudio(); pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
+$('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
 $('refresh').addEventListener('click', ()=>loadData(true));
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if (NATIVE){ document.body.classList.add('native'); }
+else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 loadData(false);
 }
 </script>
