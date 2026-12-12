@@ -2,7 +2,7 @@
   "name": "radar-sp",
   "version": "1.0.0",
   "private": true,
-  "description": "Radar SP: avisos por voz de radares e limites de velocidade..",
+  "description": "Seta a Seta: navegador seta a seta para o Tripper Pod, com avisos por voz de radares e limites de velocidade.",
   "scripts": {
     "build": "node scripts/copy-web.mjs",
     "sync": "node scripts/copy-web.mjs && npx cap sync ios",

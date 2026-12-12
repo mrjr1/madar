@@ -1,4 +1,4 @@
-/* Conteúdo BOALI · Boali & co — Radar SP
+/* Conteúdo BOALI · Boali & co — Seta a Seta
  * Worker: transforma radares (CSV) e trechos de via (binário gzip) em colunas numéricas, fora da thread da tela. */
 importScripts('core.js');
 self.onmessage = async function (e) {

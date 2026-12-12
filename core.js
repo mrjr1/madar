@@ -1,4 +1,4 @@
-/* Conteúdo BOALI · Boali & co — Radar SP
+/* Conteúdo BOALI · Boali & co — Seta a Seta
  * Núcleo do app: leitura dos CSVs do Pardal, índice espacial e regras de alerta.
  * Usado pelo worker (parse) e pela página (consultas). Sem dependências. */
 (function (root) {

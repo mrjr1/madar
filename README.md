@@ -1,5 +1,5 @@
 <!-- Conteúdo BOALI · Boali & co -->
-# Radar SP
+# Seta a Seta
 
 Webapp (PWA) para iPhone que avisa por voz, no fone ou no som do carro, sobre radares à frente e o limite de velocidade da via, nas ruas e estradas do estado de São Paulo.
 
@@ -44,7 +44,7 @@ Precisa de: um Mac com **Xcode** (App Store) e **Node.js 24** ou mais novo (`bre
 4. Ligue o iPhone no Mac pelo cabo, desbloqueie-o e toque em **Confiar**. Ative o **Modo de Desenvolvedor** no iPhone: Ajustes › Privacidade e Segurança › Modo de Desenvolvedor (a opção só aparece depois que o Xcode vê o iPhone; ele reinicia).
 5. No topo do Xcode, escolha o seu iPhone como destino e clique em **▶ (Run)**.
 6. Na primeira vez, o iPhone bloqueia o app de um desenvolvedor desconhecido: vá em Ajustes › Geral › VPN e Gerenciamento de Dispositivos, toque no seu Apple ID e em **Confiar**. Rode de novo pelo Xcode.
-7. No app, toque em **Iniciar** e, quando o iOS perguntar, permita a localização **Sempre** (ou em Ajustes › Radar SP › Localização › Sempre).
+7. No app, toque em **Iniciar** e, quando o iOS perguntar, permita a localização **Sempre** (ou em Ajustes › Seta a Seta › Localização › Sempre).
 
 **Limites do Apple ID grátis:** a instalação vale **7 dias**. Depois disso o app não abre até você ligar o iPhone no Mac e clicar ▶ de novo (os ajustes ficam salvos). No máximo 3 apps instalados assim ao mesmo tempo. Com a conta paga (US$ 99/ano) a instalação vale 1 ano e dá para usar o TestFlight.
 

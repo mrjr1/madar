@@ -10,7 +10,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-        <string>Radar SP</string>
+        <string>Seta a Seta</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -50,11 +50,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>O Radar SP usa sua localização para avisar sobre radares e limites de velocidade à frente.</string>
+	<string>O Seta a Seta usa sua localização para navegar e avisar sobre radares e limites de velocidade à frente.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Para avisar sobre radares com a tela bloqueada ou com outro app aberto (como o Waze ou o Spotify), o Radar SP precisa da localização sempre.</string>
+	<string>Para navegar e avisar sobre radares com a tela bloqueada ou com outro app aberto (como o Waze ou o Spotify), o Seta a Seta precisa da localização sempre.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>O Radar SP usa o Bluetooth para mostrar os avisos e a bússola no Tripper Pod da moto.</string>
+	<string>O Seta a Seta usa o Bluetooth para mostrar a navegação e os avisos no Tripper Pod da moto.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

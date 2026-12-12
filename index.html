@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<!-- Conteúdo BOALI · Boali & co — Radar SP: alertas de radar e limite de velocidade por voz -->
+<!-- Conteúdo BOALI · Boali & co — Seta a Seta: alertas de radar e limite de velocidade por voz -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Radar SP</title>
-<meta name="description" content="Avisos por voz de radares e limites de velocidade nas vias de São Paulo, com dados abertos do projeto Pardal.">
+<title>Seta a Seta</title>
+<meta name="description" content="Navegador seta a seta para o Tripper Pod da moto, com avisos por voz de radares e limites de velocidade. Dados abertos do projeto Pardal.">
 <meta name="theme-color" content="#15191E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Radar SP">
+<meta name="apple-mobile-web-app-title" content="Seta a Seta">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -260,7 +260,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
 
   <div class="topbar">
     <button class="rb ui" id="menuBtn" type="button" data-edge="top" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg></button>
-    <button class="search ui" id="searchBtn" type="button" data-edge="top"><svg class="ico"><use href="#i-search"/></svg><span id="searchTxt">Radar SP</span><i class="gdot" id="gpsDot"></i></button>
+    <button class="search ui" id="searchBtn" type="button" data-edge="top"><svg class="ico"><use href="#i-search"/></svg><span id="searchTxt">Seta a Seta</span><i class="gdot" id="gpsDot"></i></button>
   </div>
   <div class="chips ui onlyNative" id="favChips" data-edge="top"></div>
   <div class="banner ui" id="banner" hidden></div>
@@ -295,7 +295,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Menu">
   <div class="dhead">
-    <h2>Radar SP</h2>
+    <h2>Seta a Seta</h2>
     <span class="pill" id="gpsPill">GPS desligado</span>
     <p class="status"><span id="dataInfo">Carregando dados…</span><span id="gpsInfo"></span></p>
   </div>
@@ -410,8 +410,8 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Como usar</h2></header>
   <div class="pbody">
     <ol class="help onlyNative">
-      <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Radar SP › Localização › Sempre).</li>
-      <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Radar SP usa o GPS.</li>
+      <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Seta a Seta › Localização › Sempre).</li>
+      <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Seta a Seta usa o GPS.</li>
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
       <li>O mapa mostra a rota em azul, os radares (o número é o limite) e as placas onde o limite da via muda. <b>Arraste o mapa</b> para olhar o caminho à frente e toque num radar para ver os detalhes. O mapa volta sozinho para a sua posição depois de alguns segundos (o tempo fica em Menu › Mapa e rotas) ou no botão <b>Recentralizar</b>. O botão de rota, à direita, mostra o caminho inteiro.</li>
       <li>A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
@@ -440,7 +440,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
 <script src="capacitor.js"></script><!-- só existe dentro do app iOS (Capacitor); no navegador fica ausente -->
 <script src="core.js"></script>
 <script>
-/* Conteúdo BOALI · Boali & co — Radar SP (lógica da página) */
+/* Conteúdo BOALI · Boali & co — Seta a Seta (lógica da página) */
 {
 const RAW = 'https://raw.githubusercontent.com/murkiriel/pardal/HEAD/';
 const FILES = { radars: 'estados/SP/radares.csv' };
@@ -645,7 +645,7 @@ function onPos(p){
 }
 function onErr(e){
   $('gpsPill').textContent = 'Sem GPS'; $('gpsPill').className='pill warn';
-  showBanner(e.code===1 ? 'Localização negada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari (ou Radar SP) › Durante o Uso, com Localização Precisa ligada.' : 'Não consegui ler o GPS: '+e.message);
+  showBanner(e.code===1 ? 'Localização negada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari (ou Seta a Seta) › Durante o Uso, com Localização Precisa ligada.' : 'Não consegui ler o GPS: '+e.message);
 }
 function showBanner(t){ $('banner').textContent=t; $('banner').hidden=!t; }
 
@@ -735,7 +735,7 @@ function podUpdate(kmh, over, n){
 }
 const POD_TXT = { 'desligado':'Desligado.', 'ligando o Bluetooth':'Ligando o Bluetooth…', 'procurando':'Procurando o Tripper. Ligue a chave da moto.',
   'esperando a moto':'Pareado. Esperando a moto ligar (conecta sozinho).', 'conectando':'Conectando ao Tripper…', 'pin':'Digite o PIN que apareceu no Tripper.',
-  'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Radar SP › Bluetooth.' };
+  'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Seta a Seta › Bluetooth.' };
 function podShow(st){
   podState = st; const on = $('oTrip').checked, pill = $('tripPill');
   pill.hidden = !on; pill.textContent = st==='conectado' ? 'Conectado' : 'Ligado'; pill.className = 'pill' + (st==='conectado' ? ' ok' : '');
@@ -804,7 +804,7 @@ function startGps(){
   unlockAudio(); keepAwake(); alertState.clear(); lastFix=null; heading=null; fix=null; tripStart();
   if (NATIVE){
     watchId = 'pendente';
-    BGEO.addWatcher({ backgroundMessage: 'Avisando sobre radares à frente.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: false, distanceFilter: 0 },
+    BGEO.addWatcher({ backgroundMessage: 'Avisando sobre radares à frente.', backgroundTitle: 'Seta a Seta', requestPermissions: true, stale: false, distanceFilter: 0 },
       (loc, err) => {
         if (err){ onErr({ code: err.code==='NOT_AUTHORIZED' ? 1 : 2, message: err.message||String(err) }); if (err.code==='NOT_AUTHORIZED') BGEO.openSettings().catch(()=>{}); return; }
         if (loc) onPos({ coords:{ latitude:loc.latitude, longitude:loc.longitude, accuracy:loc.accuracy, speed:loc.speed, heading:loc.bearing }, timestamp: loc.time });
@@ -1094,7 +1094,7 @@ function tripSvg(t){
 }
 const xml = t => String(t).replace(/[<>&"]/g, ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
 function tripGpx(t){
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Radar SP" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+xml(t.dest||'Passeio livre')+'</name><trkseg>\n'
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Seta a Seta" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+xml(t.dest||'Passeio livre')+'</name><trkseg>\n'
     + (t.pts||[]).map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(t.t0+p[2]*1000).toISOString()}</time><extensions><speed>${(p[3]/3.6).toFixed(1)}</speed></extensions></trkpt>`).join('\n')
     + '\n</trkseg></trk></gpx>\n';
 }
@@ -1184,7 +1184,7 @@ $('sim').addEventListener('click', ()=>{
   };
   sim = { t: setInterval(step, 500), wid: null };
   // No app: o iOS pausa os timers em segundo plano; as leituras do GPS acordam o app e fazem a simulação andar
-  if (NATIVE) BGEO.addWatcher({ backgroundMessage: 'Simulação do Radar SP.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: true, distanceFilter: 0 },
+  if (NATIVE) BGEO.addWatcher({ backgroundMessage: 'Simulação do Seta a Seta.', backgroundTitle: 'Seta a Seta', requestPermissions: true, stale: true, distanceFilter: 0 },
     () => { if (document.hidden) bgStats.fixes++; step(); }).then(id => { if (sim) sim.wid = id; else BGEO.removeWatcher({ id }).catch(()=>{}); });
   mapSync();
   $('simT').textContent='Parar a simulação'; $('go').textContent='Parar'; $('go').className='btn stop'; say(route ? 'Simulação da rota ligada.' : 'Simulação ligada. Vou passar por 10 radares.',1);

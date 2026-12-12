@@ -1,7 +1,7 @@
 {
-  "name": "Radar SP",
-  "short_name": "Radar SP",
-  "description": "Avisos por voz de radares e limites de velocidade em São Paulo.",
+  "name": "Seta a Seta",
+  "short_name": "Seta a Seta",
+  "description": "Navegador seta a seta para o Tripper Pod da moto, com avisos por voz de radares e limites de velocidade.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",

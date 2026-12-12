@@ -1,4 +1,4 @@
-// Conteúdo BOALI · Boali & co — Radar SP
+// Conteúdo BOALI · Boali & co — Seta a Seta
 // Copia os arquivos do webapp para www/, que o Capacitor empacota dentro do app iOS,
 // junto com uma cópia da base (radares + trechos) para o app funcionar sem internet desde o 1º uso.
 import { cpSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
