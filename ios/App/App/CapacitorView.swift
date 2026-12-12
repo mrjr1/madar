@@ -717,8 +717,14 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             a.subtitle = d >= 1000 ? String(format: "a %.1f km de você", d / 1000).replacingOccurrences(of: ".", with: ",")
                                    : "a \(Int((d / 10).rounded()) * 10) m de você"
         }
+        // o marcador redondo não abre balão: os detalhes aparecem embaixo dele, só enquanto está selecionado
+        if let mv = view as? MKMarkerAnnotationView { mv.titleVisibility = .visible; mv.subtitleVisibility = .visible }
         following = false
         notifyListeners("user", data: ["phase": "end"])
+    }
+
+    public func mapView(_ mapView: MKMapView, didDeselect view: MKAnnotationView) {
+        if let mv = view as? MKMarkerAnnotationView { mv.titleVisibility = .hidden; mv.subtitleVisibility = .hidden }
     }
 
     public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
