@@ -15,96 +15,154 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--red:#D7261E;--amber:#F5A623;--paper:#F4F4F2;--asphalt:#15191E;--muted:#A9B0B8;--green:#2FA36B;--blue:#2F6FDE;color-scheme:dark}
+:root{--red:#D7261E;--amber:#F5A623;--paper:#F4F4F2;--asphalt:#15191E;--muted:#A9B0B8;--green:#2FA36B;--blue:#2F6FDE;--card:#1F252D;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;touch-action:manipulation}
-body{margin:0;background:var(--asphalt);color:var(--paper);font:500 16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-user-select:none;user-select:none;
- padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;touch-action:manipulation}
+body{margin:0;background:var(--asphalt);color:var(--paper);font:500 16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+/* No app, o mapa do Apple Maps fica atrás da página: o fundo fica transparente e só os cartões aparecem por cima. */
+html body.map{background:transparent}
 button,select,input{font:inherit}
-.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:12px 16px 20px;gap:14px}
-header{display:flex;align-items:center;gap:10px}
-header img{height:26px;width:auto}
-header h1{font-size:18px;margin:0;font-weight:700;flex:1}
-.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,250,229,.14)}
-.pill.ok{background:var(--green)}.pill[hidden]{display:none}.pill.warn{background:var(--red)}
-.dash{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:center}
-.speed{text-align:center}
-.speed b{display:block;font-size:clamp(72px,26vw,128px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
-.speed span{font-size:14px;opacity:.85}
-.sign{justify-self:center;width:min(42vw,190px);aspect-ratio:1;border-radius:50%;background:var(--paper);border:clamp(12px,4.2vw,20px) solid var(--red);display:grid;place-items:center;color:var(--asphalt);text-align:center}
-.sign b{font-size:clamp(48px,16vw,84px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
-.sign small{display:block;font-size:12px;margin-top:-4px;color:var(--asphalt)}
-.sign.none b{font-size:34px;color:var(--muted)}
+button{color:inherit;-webkit-tap-highlight-color:transparent}
+.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* ---------- tela principal: cartões flutuando sobre o mapa ---------- */
+.hud{position:fixed;inset:0;max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:8px;pointer-events:none;
+ padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px)}
+.ui{pointer-events:auto}
+.topbar{display:flex;gap:8px;align-items:center}
+.rb{width:48px;height:48px;flex:none;padding:0;border:0;border-radius:50%;background:var(--card);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.search{flex:1;height:48px;border:0;border-radius:99px;background:var(--card);display:flex;align-items:center;gap:10px;padding:0 16px;font-size:16px;color:var(--muted);text-align:left;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.search span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:not(.native) .search{cursor:default;color:var(--paper);font-weight:700}
+body:not(.native) .search .ico{display:none}
+.gdot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.gdot.ok{background:var(--green)}.gdot.warn{background:var(--red)}
+body.nav #searchBtn,body.nav #favChips{display:none}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,250,229,.14);white-space:nowrap}
+.pill.ok{background:var(--green)}.pill.warn{background:var(--red)}
+.chips{display:flex;gap:8px;overflow-x:auto;width:fit-content;max-width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chips:empty{display:none}
+.chip{flex:none;border:0;border-radius:99px;min-height:40px;padding:0 15px;background:var(--card);color:var(--paper);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.banner{background:var(--blue);border-radius:14px;padding:12px 14px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.navc{background:var(--blue);border-radius:22px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.navc .arw{font-size:48px;line-height:1;min-width:56px;text-align:center;font-weight:700;white-space:nowrap}
+.navc h2{margin:0;font-size:28px;line-height:1.05;font-variant-numeric:tabular-nums}
+.navc p{margin:3px 0 0;font-size:15px;line-height:1.3}
+.navc button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.25);color:var(--paper);font-size:20px;cursor:pointer}
+.mid{flex:1;position:relative;min-height:0}
+body:not(.map) .mid{display:none}
+.fabs{position:absolute;right:0;bottom:2px;display:grid;gap:10px}
+.recp{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);height:48px;border:0;border-radius:99px;padding:0 18px;background:var(--blue);color:var(--paper);font-weight:700;font-size:15px;white-space:nowrap;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.recp small{font-weight:500;font-size:13px;opacity:.9}
+.recp small:empty{display:none}
+body:not(.explore) .recp,body.explore #recFab{display:none}
+body.explore .fabs{bottom:60px}
+.sheet{background:var(--card);border-radius:28px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.dash{display:flex;align-items:center;gap:12px}
+.speed{text-align:center;flex:none;min-width:64px}
+.speed b{display:block;font-size:56px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.speed span{font-size:13px;color:var(--muted)}
+.sign{flex:none;width:72px;aspect-ratio:1;border-radius:50%;background:var(--paper);border:9px solid var(--red);display:grid;place-items:center;color:var(--asphalt);text-align:center}
+.sign b{display:block;font-size:27px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.sign small{display:block;font-size:8.5px;line-height:1;margin-top:1px;color:var(--asphalt)}
+.sign.none b{color:var(--muted)}
+.sign.none small{display:none}
 body.over .speed b{color:var(--amber)}
 body.over .sign{animation:pulse 1s infinite alternate}
 @keyframes pulse{to{border-color:var(--amber)}}
-.next{background:var(--paper);color:var(--asphalt);border-radius:22px;padding:16px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;min-height:96px}
-.next .ic{width:56px;height:56px;border-radius:16px;background:var(--red);display:grid;place-items:center}
-.next .ic svg{width:34px;height:34px}
-.next h2{margin:0;font-size:20px;line-height:1.15}
-.next p{margin:2px 0 0;font-size:14px;color:var(--asphalt)}
-.next .d{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
-.next .d small{display:block;font-size:13px;font-weight:500;color:var(--asphalt)}
-.next.idle{background:rgba(255,250,229,.12);color:var(--paper)}
+.next{flex:1;background:var(--paper);color:var(--asphalt);border-radius:18px;padding:9px 11px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:center;min-height:60px}
+.next .ic{width:36px;height:36px;border-radius:50%;background:var(--red);display:grid;place-items:center}
+.next .ic svg{width:22px;height:22px}
+.next h2{margin:0;font-size:15px;line-height:1.15}
+.next p{margin:1px 0 0;font-size:12.5px;line-height:1.2;color:var(--asphalt)}
+.next .d{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.next .d small{display:block;font-size:12px;font-weight:500;color:var(--asphalt)}
+.next.idle{background:rgba(255,250,229,.08);color:var(--paper)}
 .next.idle .ic{background:var(--green)}.next.idle p,.next.idle .d small{color:var(--muted)}
 .next.hot{background:var(--red);color:var(--paper)}.next.hot .ic{background:var(--paper)}.next.hot .ic svg{color:var(--red)}.next.hot p,.next.hot .d small{color:var(--paper)}
-.cta{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
-.btn{min-height:56px;border:0;border-radius:16px;background:var(--red);color:var(--paper);font-weight:700;font-size:18px;cursor:pointer}
-.btn.alt{background:rgba(255,250,229,.14);font-size:15px}
-.btn.stop{background:var(--blue)}
-.btn:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
-.status{font-size:13px;line-height:1.5;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
+@media (max-width:400px){body.map .next .ic{display:none}body.map .next{grid-template-columns:minmax(0,1fr) auto}}
 .bar{height:6px;border-radius:6px;background:rgba(255,250,229,.15);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--amber);transition:width .2s}
-.banner{background:var(--blue);border-radius:14px;padding:12px 14px;font-size:14px}
-.banner[hidden]{display:none}
-details{background:rgba(255,250,229,.08);border-radius:16px;padding:4px 14px}
-summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.cta{display:flex;gap:12px;align-items:center}
+.eta{flex:1}
+.eta b{display:block;font-size:17px;line-height:1.2}
+.eta small{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{min-height:52px;border:0;border-radius:16px;background:var(--red);color:var(--paper);font-weight:700;font-size:17px;cursor:pointer;padding:0 18px}
+.btn.alt{background:rgba(255,250,229,.14);font-size:15px}
+.btn.stop{background:var(--blue)}
+#go{flex:1}
+.eta:not([hidden])+#go{flex:none;padding:0 28px}
+.btn:focus-visible,.rb:focus-visible,.mi:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+/* sem mapa (navegador, ou mapa desligado em Mapa e rotas): velocidade e placa grandes no meio da tela */
+body:not(.map) .sheet{flex:1;background:none;box-shadow:none;padding:4px 6px 6px}
+body:not(.map) .dash{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:center;gap:26px 14px}
+body:not(.map) .speed b{font-size:clamp(72px,26vw,128px)}
+body:not(.map) .speed span{font-size:14px}
+body:not(.map) .sign{justify-self:center;width:min(42vw,190px);border-width:clamp(12px,4.2vw,20px)}
+body:not(.map) .sign b{font-size:clamp(48px,16vw,84px)}
+body:not(.map) .sign small{display:block;font-size:12px;margin-top:-4px}
+body:not(.map) .sign.none b{font-size:34px}
+body:not(.map) .next{grid-column:1/-1;border-radius:22px;padding:16px 18px;gap:14px;min-height:96px}
+body:not(.map) .next .ic{width:56px;height:56px;border-radius:16px}
+body:not(.map) .next .ic svg{width:34px;height:34px}
+body:not(.map) .next h2{font-size:20px}
+body:not(.map) .next p{font-size:14px;margin-top:2px}
+body:not(.map) .next .d{font-size:30px}
+body:not(.map) .next .d small{font-size:13px}
+/* ---------- menu lateral e telas ---------- */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;bottom:0;left:0;z-index:21;width:min(86vw,330px);background:var(--asphalt);display:flex;flex-direction:column;box-shadow:0 0 40px rgba(0,0,0,.6);
+ padding:calc(env(safe-area-inset-top) + 18px) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);transform:translateX(-104%);visibility:hidden;transition:transform .22s,visibility 0s .22s}
+.drawer.open{transform:none;visibility:visible;transition:transform .22s}
+.dhead{padding:0 20px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
+.dhead h2{margin:0 0 8px;font-size:24px;line-height:1.1}
+.status{font-size:13px;line-height:1.5;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 12px;margin:8px 0 0}
+.dlist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 0}
+.dlist hr{border:0;height:1px;background:rgba(255,255,255,.1);margin:6px 20px}
+.mi{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:8px 20px;border:0;background:none;text-align:left;cursor:pointer}
+.mi i{width:38px;height:38px;border-radius:12px;background:rgba(255,250,229,.1);display:grid;place-items:center;flex:none}
+.mi div{flex:1}
+.mi b{display:block;font-size:16.5px;line-height:1.25}
+.mi small{display:block;font-size:12.5px;line-height:1.3;color:var(--muted)}
+.mi em{font-style:normal;font-size:22px;color:var(--muted)}
+.page{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;background:var(--asphalt);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.page.open{display:flex}
+.page header{display:flex;align-items:center;gap:10px;padding:8px 12px;max-width:560px;width:100%;margin:0 auto}
+.page header h2{margin:0;font-size:20px;flex:1}
+.page header .rb{background:rgba(255,250,229,.1);box-shadow:none}
+.pbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;max-width:560px;width:100%;margin:0 auto;padding:4px 16px calc(env(safe-area-inset-bottom) + 24px)}
 .opts{display:grid;gap:4px;padding-bottom:10px}
-label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-size:15px}
-label.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--red)}
-label.row select{font-size:16px;background:var(--paper);color:var(--asphalt);border:0;border-radius:10px;padding:6px 10px}
+.opts .btn{margin-top:6px}
+label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-size:15px}
+label.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--red);flex:none}
+label.row select{font-size:16px;background:var(--paper);color:var(--asphalt);border:0;border-radius:10px;padding:6px 10px;max-width:60%}
+label.row input[type=range]{flex:0 1 55%;min-height:32px;accent-color:var(--red)}
 .help{font-size:14px;line-height:1.55;color:var(--paper);padding-bottom:10px}
-.help li{margin-bottom:6px}
-footer{font-size:12px;color:var(--muted);line-height:1.5;margin-top:auto}
-footer a{color:var(--paper)}
+ol.help{padding-left:22px;margin:8px 0}
+.help li{margin-bottom:8px}
+.help a{color:var(--paper)}
+.lhead{font-size:13px;color:var(--muted);margin:12px 2px 2px}
 input[type=search],input[type=text]{-webkit-user-select:text;user-select:text}
-.dest form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.dest input{min-height:52px;border:0;border-radius:16px;padding:0 16px;font-size:17px;background:var(--paper);color:var(--asphalt)}
-.dest .btn{padding:0 18px;font-size:16px;min-height:52px}
+.dest{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.dest input{min-height:48px;border:0;border-radius:16px;padding:0 16px;font-size:17px;background:var(--paper);color:var(--asphalt)}
+.dest .btn{padding:0 16px;font-size:16px;min-height:48px}
 .list{display:grid;gap:6px}
-.list:not(:empty){margin-top:8px}
 .item{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--paper);padding:10px 14px;min-height:48px;cursor:pointer}
 .item b{display:block;font-size:16px}.item small{color:var(--muted);font-size:13px}
-#mapSlot{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;height:38vh;border-radius:22px;background:rgba(255,250,229,.08);pointer-events:none}
-body.map #mapSlot{display:block}
-body.map .app{padding-top:calc(38vh + 20px)}
-body.map .speed b{font-size:clamp(56px,18vw,88px)}
-body.map .sign{width:min(30vw,132px);border-width:clamp(9px,3vw,14px)}
-body.map .sign b{font-size:clamp(36px,11.5vw,60px)}
-body.map .sign small{font-size:11px}
-label.row input[type=range]{flex:0 1 55%;min-height:32px;accent-color:var(--red)}
 .irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
 .star{width:48px;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--amber);font-size:22px;cursor:pointer}
-.lhead{font-size:13px;color:var(--muted);margin:6px 2px 0}
-.chips{display:flex;gap:8px;overflow-x:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
-.chips:empty{display:none}
-.chip{flex:none;border:0;border-radius:99px;min-height:44px;padding:0 16px;background:rgba(255,250,229,.14);color:var(--paper);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
-.navc{background:var(--blue);border-radius:22px;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
-.navc[hidden]{display:none}
-.navc .arw{font-size:52px;line-height:1;min-width:64px;text-align:center;font-weight:700;white-space:nowrap}
-.navc h2{margin:0;font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
-.navc p{margin:4px 0 0;font-size:15px;line-height:1.3}
-.navc .eta{font-size:13px;opacity:.85}
-.navc button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.25);color:var(--paper);font-size:20px;cursor:pointer}
+details{background:rgba(255,250,229,.08);border-radius:16px;padding:4px 14px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
 .trip{margin-bottom:6px}
 .trip summary{font-weight:500;font-size:15px}
 .trip svg{display:block;width:100%;height:auto;background:rgba(0,0,0,.25);border-radius:12px;margin:8px 0}
 .stats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;margin:6px 0 10px}
 .stats span{color:var(--muted)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 0 10px}
 .two .btn{min-height:48px;font-size:15px}
-body.native .onlyWeb,body:not(.native) .onlyNative{display:none}
+body.native .onlyWeb,body:not(.native) .onlyNative{display:none!important}
 /* ---------- Tema Liquid Glass (Conteúdo BOALI · Boali & co) ----------
  * Vidro translúcido no estilo do iOS 26: fundo colorido, painéis que desfocam e saturam o que
  * está atrás (backdrop-filter), borda de luz (reflexo especular) e cantos em cápsula.
@@ -125,7 +183,7 @@ html[data-theme=glass][data-glassbg=aurora] body::before{
   radial-gradient(40% 30% at 22% 72%,rgba(245,166,35,.55),transparent 70%),
   radial-gradient(46% 36% at 80% 88%,rgba(140,70,220,.6),transparent 70%),
   linear-gradient(160deg,#121A33,#0A0F1F 60%,#151024)}
-html[data-theme=glass] :is(.pill,.next,.btn,details,.banner,.bar,label.row select,.navc,.item,.chip,.star,.dest input),html[data-theme=glass] label.row input[id]:not([type=checkbox]){
+html[data-theme=glass] :is(.pill,.next,.btn,details,.banner,.bar,label.row select,.navc,.item,.chip,.star,.dest input,.rb,.search,.sheet),html[data-theme=glass] label.row input[id]:not([type=checkbox]){
  background:linear-gradient(140deg,var(--glass-hi),var(--glass) 45%,rgba(255,255,255,.06));
  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
  border:1px solid var(--rim);
@@ -137,7 +195,8 @@ html[data-theme=glass] .btn{border-radius:99px;transition:transform .15s,filter 
 html[data-theme=glass] .btn:active{transform:scale(.96);filter:brightness(1.15)}
 html[data-theme=glass] .btn:not(.alt){background:linear-gradient(140deg,rgba(240,70,60,.95),rgba(215,38,30,.7))}
 html[data-theme=glass] .btn.stop{background:linear-gradient(140deg,rgba(80,140,250,.95),rgba(47,111,222,.7))}
-html[data-theme=glass] .next{border-radius:30px;color:var(--paper)}
+html[data-theme=glass] .next{border-radius:22px;color:var(--paper)}
+html[data-theme=glass] .sheet{border-radius:32px}
 html[data-theme=glass] .next p,html[data-theme=glass] .next .d small{color:var(--muted)}
 html[data-theme=glass] .next .ic{border-radius:50%;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,0,0,.3);color:#fff}
 html[data-theme=glass] .next.hot{background:linear-gradient(140deg,rgba(240,70,60,.9),rgba(215,38,30,.65))}
@@ -156,8 +215,18 @@ html[data-theme=glass] :is(.item,.star){border-radius:20px}
 html[data-theme=glass] details details{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 html[data-theme=glass] input[type=range]{accent-color:var(--paper)}
 html:not([data-theme=glass]) .onlyGlass{display:none}
+html[data-theme=glass] :is(.drawer,.page){background:var(--gbase,#0B0D11)}
+html[data-theme=glass] .recp{background:linear-gradient(140deg,rgba(80,140,250,.96),rgba(47,111,222,.85))}
+/* Sobre o mapa não há o que desfocar (o mapa é nativo, fica atrás da página): os cartões ficam mais fechados para dar leitura. */
+html[data-theme=glass] body.map{background:transparent}
+html[data-theme=glass] body.map::before{display:none}
+html[data-theme=glass] body.map .hud{--glass:rgba(24,28,36,.8);--glass-hi:rgba(60,66,78,.86)}
+html[data-theme=glass] body.map :is(.rb,.search,.sheet,.chip){background:linear-gradient(140deg,rgba(60,66,78,.9),rgba(24,28,36,.86))}
+html[data-theme=glass] body.map .navc{background:linear-gradient(140deg,rgba(80,140,250,.96),rgba(47,111,222,.9))}
+html[data-theme=glass] body.map .banner{background:linear-gradient(140deg,rgba(80,140,250,.95),rgba(47,111,222,.85))}
 html[data-theme=glass] .sign{box-shadow:inset 0 2px 6px rgba(0,0,0,.18),0 0 0 1px rgba(255,255,255,.35),0 12px 34px rgba(0,0,0,.45)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
 </style>
 <script>/* Conteúdo BOALI · Boali & co — aplica o tema salvo antes de desenhar a tela */
 try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.documentElement, b=localStorage.getItem('radar-sp-glassbg')||'grafite', k=localStorage.getItem('radar-sp-glassop');
@@ -165,137 +234,206 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ var h=document.docum
   document.querySelector('meta[name=theme-color]').content={preto:'#000000',azul:'#070B16',aurora:'#0A0F1F'}[b]||'#0B0D11'; } }catch(e){}</script>
 </head>
 <body>
-<div id="mapSlot" aria-hidden="true"></div>
-<div class="app">
-  <header>
-    <h1>Radar SP</h1>
-    <span class="pill onlyNative" id="tripPill" hidden>Tripper</span>
-    <span class="pill" id="gpsPill">GPS desligado</span>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6l-5 4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 5L4 7v12l5-2 6 2 5-2V5l-5 2-6-2zM9 5v12M15 7v12"/></symbol>
+  <symbol id="i-pod" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l3.5-3.5M8 16h8"/></symbol>
+  <symbol id="i-look" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 6l10 6-10 6z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.7M12 16.5h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></symbol>
+</defs></svg>
 
-  <div class="banner" id="banner" hidden></div>
-
-  <section class="navc" id="navBox" hidden aria-live="polite">
+<!-- Tela principal: no app, o mapa (Apple Maps) fica atrás e estes cartões flutuam por cima -->
+<div class="hud" id="hud">
+  <section class="navc ui" id="navBox" data-edge="top" hidden aria-live="polite">
     <div class="arw" id="navArw">↑</div>
-    <div><h2 id="navDist">–</h2><p id="navTxt"></p><p class="eta" id="navEta"></p></div>
+    <div><h2 id="navDist">–</h2><p id="navTxt"></p></div>
     <button id="navEnd" type="button" aria-label="Encerrar rota">✕</button>
   </section>
 
-  <section class="dash" aria-live="polite">
-    <div class="speed"><b id="spd">–</b><span>km/h</span></div>
-    <div class="sign none" id="sign"><div><b id="lim">?</b><small id="limSrc">limite da via</small></div></div>
-  </section>
+  <div class="topbar">
+    <button class="rb ui" id="menuBtn" type="button" data-edge="top" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <button class="search ui" id="searchBtn" type="button" data-edge="top"><svg class="ico"><use href="#i-search"/></svg><span id="searchTxt">Radar SP</span><i class="gdot" id="gpsDot"></i></button>
+  </div>
+  <div class="chips ui onlyNative" id="favChips" data-edge="top"></div>
+  <div class="banner ui" id="banner" hidden></div>
 
-  <section class="next idle" id="next">
-    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="12" height="9" rx="2"/><circle cx="10" cy="10.5" r="2.5"/><path d="M16 9l4-2v8l-4-2M10 15v5M7 20h6"/></svg></div>
-    <div><h2 id="nTitle">Nenhum radar à frente</h2><p id="nSub">Toque em Iniciar para ligar os avisos</p></div>
-    <div class="d" id="nDist"></div>
-  </section>
+  <div class="mid">
+    <div class="fabs">
+      <button class="rb ui" id="ovBtn" type="button" hidden aria-label="Ver a rota inteira"><svg class="ico"><use href="#i-route"/></svg></button>
+      <button class="rb ui" id="recFab" type="button" aria-label="Centralizar o mapa em mim"><svg class="ico"><use href="#i-locate"/></svg></button>
+    </div>
+    <button class="recp ui" id="recBtn" type="button"><svg class="ico"><use href="#i-locate"/></svg>Recentralizar<small id="recTxt"></small></button>
+  </div>
 
-  <section class="dest onlyNative">
-    <form id="destForm">
+  <section class="sheet ui" id="sheet" data-edge="bottom">
+    <div class="dash" aria-live="polite">
+      <div class="speed"><b id="spd">–</b><span>km/h</span></div>
+      <div class="sign none" id="sign"><div><b id="lim">?</b><small id="limSrc">limite da via</small></div></div>
+      <div class="next idle" id="next">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="12" height="9" rx="2"/><circle cx="10" cy="10.5" r="2.5"/><path d="M16 9l4-2v8l-4-2M10 15v5M7 20h6"/></svg></div>
+        <div><h2 id="nTitle">Nenhum radar à frente</h2><p id="nSub">Toque em Iniciar para ligar os avisos</p></div>
+        <div class="d" id="nDist"></div>
+      </div>
+    </div>
+    <div class="bar" id="bar" hidden><i id="barI"></i></div>
+    <div class="cta">
+      <div class="eta" id="etaBox" hidden><b id="etaT"></b><small id="etaS"></small></div>
+      <button class="btn" id="go" type="button">Iniciar</button>
+    </div>
+  </section>
+</div>
+
+<!-- Menu lateral -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Menu">
+  <div class="dhead">
+    <h2>Radar SP</h2>
+    <span class="pill" id="gpsPill">GPS desligado</span>
+    <p class="status"><span id="dataInfo">Carregando dados…</span><span id="gpsInfo"></span></p>
+  </div>
+  <nav class="dlist">
+    <button class="mi" type="button" data-page="pgTrips"><i><svg class="ico"><use href="#i-clock"/></svg></i><div><b>Viagens</b><small>Histórico, GPX e CSV</small></div><em>›</em></button>
+    <button class="mi" type="button" data-page="pgVoice"><i><svg class="ico"><use href="#i-voice"/></svg></i><div><b>Voz e avisos</b><small>Voz, tolerância, distância do aviso</small></div><em>›</em></button>
+    <button class="mi onlyNative" type="button" data-page="pgMap"><i><svg class="ico"><use href="#i-map"/></svg></i><div><b>Mapa e rotas</b><small>Volta automática, pedágios, rodovias</small></div><em>›</em></button>
+    <button class="mi onlyNative" type="button" data-page="pgTripper"><i><svg class="ico"><use href="#i-pod"/></svg></i><div><b>Tripper Pod</b><small>Tela, radar no Pod, pareamento</small></div><span class="pill" id="tripPill" hidden>Ligado</span><em>›</em></button>
+    <button class="mi" type="button" data-page="pgLook"><i><svg class="ico"><use href="#i-look"/></svg></i><div><b>Aparência</b><small>Tema e fundo</small></div><em>›</em></button>
+    <hr>
+    <button class="mi" type="button" id="sim"><i><svg class="ico"><use href="#i-play"/></svg></i><div><b id="simT">Simular</b><small>Testar os avisos sem sair do lugar</small></div></button>
+    <button class="mi" type="button" data-page="pgHelp"><i><svg class="ico"><use href="#i-help"/></svg></i><div><b>Como usar</b></div><em>›</em></button>
+    <button class="mi" type="button" data-page="pgAbout"><i><svg class="ico"><use href="#i-info"/></svg></i><div><b>Sobre os dados</b></div><em>›</em></button>
+  </nav>
+</aside>
+
+<!-- Busca de destino -->
+<section class="page" id="pgSearch">
+  <header>
+    <button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button>
+    <form class="dest" id="destForm">
       <input type="search" id="destQ" placeholder="Para onde vamos?" enterkeyhint="search" autocomplete="off" autocorrect="off">
       <button class="btn alt" type="submit">Buscar</button>
     </form>
-    <div class="chips" id="favChips"></div>
-    <div class="list" id="destRes"></div>
-  </section>
+  </header>
+  <div class="pbody"><div class="list" id="destRes"></div></div>
+</section>
 
-  <div class="cta">
-    <button class="btn" id="go">Iniciar</button>
-    <button class="btn alt" id="sim">Simular</button>
-  </div>
-
-  <div>
-    <div class="bar" id="bar" hidden><i id="barI"></i></div>
-    <div class="status"><span id="dataInfo">Carregando dados…</span><span id="gpsInfo"></span></div>
-  </div>
-
-  <details id="tripsBox">
-    <summary>Viagens</summary>
+<section class="page" id="pgTrips">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Viagens</h2></header>
+  <div class="pbody">
     <p class="help" id="tripSum" style="margin:0 0 8px"></p>
     <div id="tripList"></div>
     <div class="two"><button class="btn alt" id="tripCsv" type="button">Exportar resumo (CSV)</button><button class="btn alt" id="tripClear" type="button">Apagar tudo</button></div>
-  </details>
+  </div>
+</section>
 
-  <details>
-    <summary>Ajustes</summary>
-    <div class="opts">
-      <label class="row">Tema
-        <select id="oTheme"><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
-      <label class="row onlyGlass">Fundo do vidro
-        <select id="oGlassBg"><option value="grafite">Grafite (sóbrio)</option><option value="preto">Preto liso</option><option value="azul">Azul escuro</option><option value="aurora">Colorido</option></select></label>
-      <label class="row onlyGlass">Intensidade do fundo <input type="range" id="oGlassOp" min="0" max="100" step="5" value="60"></label>
-      <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
-      <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
-      <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
-      <label class="row">Avisar quando passar do limite <input type="checkbox" id="oOver" checked></label>
-      <label class="row">Avisar radar de semáforo <input type="checkbox" id="oRed"></label>
-      <label class="row">Avisar trecho com possível radar móvel <input type="checkbox" id="oMovel" checked></label>
-      <label class="row">Avisar câmeras de faixa de ônibus e parada sobre a faixa <input type="checkbox" id="oCam" checked></label>
-      <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
-      <label class="row">Tolerância acima do limite
-        <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
-      <label class="row">Primeiro aviso de radar
-        <select id="oFar"><option value="300">300 m</option><option value="500" selected>500 m</option><option value="800">800 m</option></select></label>
-      <label class="row onlyNative">Mostrar o mapa enquanto roda <input type="checkbox" id="oMap" checked></label>
-      <label class="row onlyNative">Rotas: evitar pedágios <input type="checkbox" id="oToll"></label>
-      <label class="row onlyNative">Rotas: evitar rodovias <input type="checkbox" id="oHwy"></label>
-      <button class="btn alt" id="testVoice" type="button">Testar voz no fone</button>
-      <button class="btn alt" id="refresh" type="button">Atualizar base de radares</button>
-    </div>
-  </details>
+<section class="page" id="pgVoice">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Voz e avisos</h2></header>
+  <div class="pbody"><div class="opts">
+    <div class="lhead">Voz</div>
+    <label class="row">Voz ligada <input type="checkbox" id="oVoice" checked></label>
+    <label class="row">Voz <select id="oVoz"><option value="">Carregando vozes…</option></select></label>
+    <button class="btn alt" id="testVoice" type="button">Testar voz no fone</button>
+    <div class="lhead">Avisos</div>
+    <label class="row">Falar quando o limite da via mudar <input type="checkbox" id="oLimit" checked></label>
+    <label class="row">Avisar quando passar do limite <input type="checkbox" id="oOver" checked></label>
+    <label class="row">Avisar radar de semáforo <input type="checkbox" id="oRed"></label>
+    <label class="row">Avisar trecho com possível radar móvel <input type="checkbox" id="oMovel" checked></label>
+    <label class="row">Avisar câmeras de faixa de ônibus e parada sobre a faixa <input type="checkbox" id="oCam" checked></label>
+    <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
+    <label class="row">Tolerância acima do limite
+      <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
+    <label class="row">Primeiro aviso de radar
+      <select id="oFar"><option value="300">300 m</option><option value="500" selected>500 m</option><option value="800">800 m</option></select></label>
+  </div></div>
+</section>
 
-  <details class="onlyNative" id="tripBox">
-    <summary>Tripper Pod (moto)</summary>
-    <div class="opts">
-      <label class="row">Conectar ao Tripper Pod <input type="checkbox" id="oTrip"></label>
-      <label class="row">Tela do Tripper
-        <select id="oTripScr"><option value="compass" selected>Bússola</option><option value="speed">Velocímetro</option><option value="clock">Relógio do Pod</option></select></label>
-      <label class="row">Mostrar radar no Tripper (a 300 m) <input type="checkbox" id="oTripRad" checked></label>
-      <p class="help" id="tripInfo" style="margin:0">Desligado.</p>
-      <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
-      <button class="btn alt" id="tripTest" type="button">Mostrar ícone no Tripper por 8 s</button>
-      <button class="btn alt" id="tripForget" type="button">Esquecer pareamento</button>
-      <ol class="help">
-        <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
-        <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com <b>Iniciar</b> ligado).</li>
-        <li><b>Com rota</b> (busque o destino em "Para onde vamos?"): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. A até 300 m de um radar, o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
-        <li><b>Sem rota</b>, com <b>Iniciar</b> ligado, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
-        <li>Para testar parado: escolha um destino e toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
-        <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
-        <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
-      </ol>
-    </div>
-  </details>
+<section class="page" id="pgMap">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Mapa e rotas</h2></header>
+  <div class="pbody"><div class="opts">
+    <div class="lhead">Mapa</div>
+    <label class="row">Mostrar o mapa <input type="checkbox" id="oMap" checked></label>
+    <label class="row">Depois de arrastar o mapa, voltar para mim
+      <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
+    <div class="lhead">Rotas</div>
+    <label class="row">Evitar pedágios <input type="checkbox" id="oToll"></label>
+    <label class="row">Evitar rodovias <input type="checkbox" id="oHwy"></label>
+  </div></div>
+</section>
 
-  <details class="onlyNative">
-    <summary>Como usar (app)</summary>
+<section class="page" id="pgTripper">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Tripper Pod (moto)</h2></header>
+  <div class="pbody"><div class="opts">
+    <label class="row">Conectar ao Tripper Pod <input type="checkbox" id="oTrip"></label>
+    <p class="help" id="tripInfo" style="margin:0;padding:0">Desligado.</p>
+    <label class="row">Tela do Tripper
+      <select id="oTripScr"><option value="compass" selected>Bússola</option><option value="speed">Velocímetro</option><option value="clock">Relógio do Pod</option></select></label>
+    <label class="row">Mostrar radar no Tripper (a 300 m) <input type="checkbox" id="oTripRad" checked></label>
+    <div class="lhead">Teste e pareamento</div>
+    <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
+    <button class="btn alt" id="tripTest" type="button">Mostrar ícone no Tripper por 8 s</button>
+    <button class="btn alt" id="tripForget" type="button">Esquecer pareamento</button>
+    <div class="lhead">Como funciona</div>
     <ol class="help">
+      <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
+      <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com <b>Iniciar</b> ligado).</li>
+      <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. A até 300 m de um radar, o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
+      <li><b>Sem rota</b>, com <b>Iniciar</b> ligado, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
+      <li>Para testar parado: escolha um destino e, no menu, toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
+      <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
+      <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
+    </ol>
+  </div></div>
+</section>
+
+<section class="page" id="pgLook">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Aparência</h2></header>
+  <div class="pbody"><div class="opts">
+    <label class="row">Tema
+      <select id="oTheme"><option value="neutro">Neutro</option><option value="glass">Liquid Glass</option></select></label>
+    <label class="row onlyGlass">Fundo do vidro
+      <select id="oGlassBg"><option value="grafite">Grafite (sóbrio)</option><option value="preto">Preto liso</option><option value="azul">Azul escuro</option><option value="aurora">Colorido</option></select></label>
+    <label class="row onlyGlass">Intensidade do fundo <input type="range" id="oGlassOp" min="0" max="100" step="5" value="60"></label>
+    <p class="help onlyGlass onlyNative" style="margin:6px 0 0">O fundo do vidro aparece no menu e nestas telas. Na tela principal, o fundo é o mapa.</p>
+  </div></div>
+</section>
+
+<section class="page" id="pgHelp">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Como usar</h2></header>
+  <div class="pbody">
+    <ol class="help onlyNative">
       <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Radar SP › Localização › Sempre).</li>
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Radar SP usa o GPS.</li>
-      <li>Para navegar, digite o destino em <b>Para onde vamos?</b> e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca. O mapa aparece no topo, com a rota em azul e a sua posição. A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
-      <li>Toque em <b>Parar</b> ao chegar, para economizar bateria. Cada trecho entre Iniciar e Parar fica gravado em <b>Viagens</b>.</li>
-      <li>Voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> e escolha em Ajustes › Voz aqui no app.</li>
+      <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
+      <li>O mapa mostra a rota em azul, os radares (o número é o limite) e as placas onde o limite da via muda. <b>Arraste o mapa</b> para olhar o caminho à frente e toque num radar para ver os detalhes. O mapa volta sozinho para a sua posição depois de alguns segundos (o tempo fica em Menu › Mapa e rotas) ou no botão <b>Recentralizar</b>. O botão de rota, à direita, mostra o caminho inteiro.</li>
+      <li>A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
+      <li>Toque em <b>Parar</b> ao chegar, para economizar bateria. Cada trecho entre Iniciar e Parar fica gravado em Menu › <b>Viagens</b>.</li>
+      <li>Voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> e escolha em Menu › Voz e avisos.</li>
     </ol>
-  </details>
-
-  <details class="onlyWeb">
-    <summary>Como usar no iPhone</summary>
-    <ol class="help">
+    <ol class="help onlyWeb">
       <li>Abra no Safari, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Assim ele abre em tela cheia.</li>
       <li>Antes de sair, toque em <b>Iniciar</b> e permita a localização. O toque é o que libera a voz.</li>
       <li><b>Deixe o app aberto e a tela ligada</b> no suporte. O iOS não deixa site nenhum usar o GPS com a tela bloqueada ou com outro app na frente. O app pede para a tela não apagar; se ela apagar, ajuste Ajustes › Tela e Brilho › Bloqueio Automático.</li>
-      <li>Para uma voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> ou outra Premium e escolha em Ajustes › Voz aqui no app.</li>
-      <li>A voz sai no fone Bluetooth ou no CarPlay/rádio do carro junto com a música. Se não ouvir nada, tire o iPhone do modo silencioso e use <b>Testar voz</b>.</li>
+      <li>Para uma voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> ou outra Premium e escolha em Menu › Voz e avisos.</li>
+      <li>A voz sai no fone Bluetooth ou no CarPlay/rádio do carro junto com a música. Se não ouvir nada, tire o iPhone do modo silencioso e use <b>Testar voz</b> em Menu › Voz e avisos.</li>
       <li>Os dados ficam salvos no aparelho e funcionam sem internet. Quando houver internet, o app confere se o Pardal publicou base nova.</li>
     </ol>
-  </details>
+  </div>
+</section>
 
-  <footer>
-    Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.
-  </footer>
-</div>
+<section class="page" id="pgAbout">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Sobre os dados</h2></header>
+  <div class="pbody">
+    <p class="help">Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.</p>
+    <div class="opts"><button class="btn alt" id="refresh" type="button">Atualizar base de radares</button></div>
+  </div>
+</section>
 
 <script src="capacitor.js"></script><!-- só existe dentro do app iOS (Capacitor); no navegador fica ausente -->
 <script src="core.js"></script>
@@ -313,7 +451,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -462,6 +600,7 @@ async function loadData(force){
   const done = d => {
     R = Core.buildIndex(d.R); S = Core.indexSegments(d.S); setBar(null);
     try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
+    if (mapOn){ mapRad = null; mapRadars(opt(), true); }
     const dt = meta.built ? new Date(meta.built) : null, age = dt ? Math.floor((Date.now()-dt)/864e5) : null;
     $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (dt ? ` · base de ${dt.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
   };
@@ -596,7 +735,7 @@ const POD_TXT = { 'desligado':'Desligado.', 'ligando o Bluetooth':'Ligando o Blu
   'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Radar SP › Bluetooth.' };
 function podShow(st){
   podState = st; const on = $('oTrip').checked, pill = $('tripPill');
-  pill.hidden = !on; pill.textContent = st==='conectado' ? 'Tripper ✓' : 'Tripper'; pill.className = 'pill onlyNative' + (st==='conectado' ? ' ok' : '');
+  pill.hidden = !on; pill.textContent = st==='conectado' ? 'Conectado' : 'Ligado'; pill.className = 'pill' + (st==='conectado' ? ' ok' : '');
   $('tripInfo').textContent = POD_TXT[st] || st;
 }
 let pinAsked = false;
@@ -646,10 +785,12 @@ function stopAll(keepNav){
   if (watchId!=null){ if (NATIVE) BGEO.removeWatcher({ id: watchId }).catch(()=>{}); else navigator.geolocation.clearWatch(watchId); } watchId=null;
   if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
-  $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
+  $('go').textContent='Iniciar'; $('go').className='btn'; $('simT').textContent='Simular';
   if (TRIP) podSend(null);
   mapSync();
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
+  // painel de volta ao estado parado
+  $('spd').textContent='–'; document.body.classList.remove('over'); $('next').className='next idle'; $('nTitle').textContent='Nenhum radar à frente'; $('nSub').textContent='Toque em Iniciar para ligar os avisos'; $('nDist').textContent='';
 }
 $('go').addEventListener('click', ()=>{
   if (watchId!=null || sim){ stopAll(); return; }
@@ -683,34 +824,114 @@ const lc = t => t.charAt(0).toLowerCase()+t.slice(1);
 const durTxt = sec => { const m = Math.round(sec/60); return m>=60 ? Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min' : m+' min'; };
 const durSay = sec => { const m = Math.max(1, Math.round(sec/60)), h = Math.floor(m/60), r = m%60; return h ? h+(h>1?' horas':' hora')+(r ? ' e '+r+' minutos' : '') : m+(m>1?' minutos':' minuto'); };
 const distSay = d => { if (d<1000) return Core.roundM(d); const k = Math.round(d/100)/10; return String(k).replace('.',' vírgula ')+(k===1 ? ' quilômetro' : ' quilômetros'); };
-function endNav(){ nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; mapRoute(); }
-/* Mapa nativo (Apple Maps) preso no topo da tela: a página só reserva o espaço e diz onde ele fica. */
-let mapOn = false;
+function endNav(){ nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; $('etaBox').hidden = true; mapRoute(); }
+/* Mapa nativo (Apple Maps) em tela cheia, atrás da página: a página fica transparente e desenha os cartões por cima.
+ * A página diz ao app onde estão os cartões (hitSync); fora deles, o toque vai para o mapa.
+ * Arrastar o mapa solta a câmera (mapFollow = false); ela volta sozinha depois de alguns segundos ou no botão Recentralizar. */
+let mapOn = false, mapFollow = true, recAt = 0, viewC = null, hitLast = '';
 function mapSync(){
   if (!MAPV) return;
-  const want = $('oMap').checked && (watchId!=null || !!sim);
+  const want = $('oMap').checked;
   document.body.classList.toggle('map', want);
-  if (want){ const r = $('mapSlot').getBoundingClientRect(); MAPV.show({ top:r.top, left:r.left, width:r.width, height:r.height }).catch(()=>{}); if (!mapOn){ mapOn = true; mapRad = null; mapRoute(); } }
-  else if (mapOn){ mapOn = false; MAPV.hide().catch(()=>{}); }
+  if (want && !mapOn){
+    mapOn = true; mapRad = null; hitLast = '';
+    MAPV.show({}).then(()=>{
+      hitSync(); mapRoute();
+      if (fix) MAPV.setPosition({ lat:fix.lat, lng:fix.lng, heading:fix.heading||0, speed:fix.speed||0 }).catch(()=>{});
+      else { const p = lastKnown(); MAPV.setPosition({ lat:p.lat, lng:p.lng, heading:0, speed:0, puck:false }).catch(()=>{}); }
+      if (R) mapRadars(opt(), true);
+    }).catch(()=>{ mapOn = false; document.body.classList.remove('map'); });
+  } else if (!want && mapOn){ mapOn = false; MAPV.hide().catch(()=>{}); followUi(); }
 }
-// radares em volta (2,5 km) marcados no mapa; reenvia a cada 600 m andados
+// onde estão os cartões (para o toque fora deles ir ao mapa) e quanto cobrem em cima e embaixo (para centralizar a posição no trecho livre)
+function hitSync(){
+  if (!MAPV || !mapOn) return;
+  const block = !!document.querySelector('.page.open,.drawer.open'), rects = [], H = window.innerHeight; let top = 0, bottom = 0;
+  document.querySelectorAll('.ui').forEach(el=>{
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+    rects.push(Math.round(r.left)-4, Math.round(r.top)-4, Math.round(r.width)+8, Math.round(r.height)+8);
+    if (el.dataset.edge==='top') top = Math.max(top, r.bottom); else if (el.dataset.edge==='bottom') bottom = Math.max(bottom, H-r.top);
+  });
+  const k = block+'|'+rects.join(',')+'|'+Math.round(top)+'|'+Math.round(bottom);
+  if (k===hitLast) return; hitLast = k;
+  MAPV.layout({ rects, block, top:Math.round(top), bottom:Math.round(bottom) }).catch(()=>{});
+}
+function followUi(){
+  document.body.classList.toggle('explore', mapOn && !mapFollow);
+  const left = recAt ? Math.max(1, Math.ceil((recAt-Date.now())/1000)) : 0;
+  $('recTxt').textContent = left ? `· volta sozinho em ${left} s` : '';
+  hitSync();
+}
+function mapExplore(phase){ // a pessoa mexeu no mapa: para de seguir; a contagem para voltar começa quando ela solta
+  const s = +$('oRec').value;
+  mapFollow = false; recAt = phase==='end' && s ? Date.now()+s*1000 : 0; followUi();
+}
+function mapRecenter(){
+  if (!MAPV || !mapOn) return;
+  mapFollow = true; recAt = 0; viewC = null; MAPV.follow().catch(()=>{}); followUi();
+  if (R){ mapRad = null; mapRadars(opt(), true); }
+}
+// radares no mapa: os da rota inteira, os em volta de você (2,5 km) e, com o mapa solto, os da região que está na tela
 let mapRad = null;
-function mapRadars(o){
+function mapRadars(o, force){
   if (!MAPV || !mapOn || !R || document.hidden) return;
-  const key = o.redLight ? 1 : 0;
-  if (mapRad && mapRad.key===key && Core.dist(mapRad.lat, mapRad.lng, fix.lat, fix.lng) < 600) return;
-  mapRad = { lat:fix.lat, lng:fix.lng, key };
-  const list = [];
-  Core.near(R, fix.lat, fix.lng, 2500, (i, d)=>{ if (R.kind[i]!==2 || o.redLight) list.push({ d, lat:R.lat[i], lng:R.lng[i], kind:R.kind[i], lim:R.lim[i] }); });
-  list.sort((a,b)=>a.d-b.d);
-  MAPV.setRadars({ radars: list.slice(0,120).map(r=>({ lat:r.lat, lng:r.lng, kind:r.kind, lim:r.lim })) }).catch(()=>{});
+  const c = fix || lastKnown(), key = (o.redLight ? 1 : 0)+'|'+(nav && nav.rad ? nav.id+':'+nav.rad.length : 0)+'|'+(viewC ? viewC.k : '');
+  if (!force && mapRad && mapRad.key===key && Core.dist(mapRad.lat, mapRad.lng, c.lat, c.lng) < 600) return;
+  mapRad = { lat:c.lat, lng:c.lng, key };
+  const seen = new Set(), list = [];
+  const add = i => { if (seen.has(i) || (R.kind[i]===2 && !o.redLight)) return; seen.add(i); list.push({ lat:R.lat[i], lng:R.lng[i], kind:R.kind[i], lim:R.lim[i] }); };
+  const around = (p, rad, cap) => { const a = []; Core.near(R, p.lat, p.lng, rad, (i, d)=>a.push([d, i])); a.sort((x,y)=>x[0]-y[0]); a.slice(0, cap).forEach(x=>add(x[1])); };
+  if (nav && nav.rad) nav.rad.slice(0, 400).forEach(add);
+  around(c, 2500, 120);
+  if (viewC) around(viewC, viewC.r, 150);
+  MAPV.setRadars({ radars: list }).catch(()=>{});
+}
+/* Percorre a rota (um ponto a cada 40 m) e guarda os radares do caminho, no sentido da rota, e os pontos em que o limite da via muda.
+ * Em pedaços, para não travar a tela em rota longa. */
+function routeScan(nv){
+  nv.rad = []; nv.lims = [];
+  if (!R || !S) return;
+  const seen = new Set(), end = Math.min(nv.total, 300000), est = opt().est; let a = 0, prev = null, cur = null, cand = null;
+  const chunk = () => {
+    if (nav !== nv) return;
+    for (let n = 0; n < 250 && a <= end; n++, a += 40){
+      const p = Core.navPoint(nv, a), h = a+15 <= nv.total ? Core.navBearing(nv, a, a+15) : Core.navBearing(nv, Math.max(0, a-15), a);
+      Core.near(R, p[0], p[1], 40, i=>{ if (seen.has(i) || (R.dir[i]>=0 && Core.angDiff(R.dir[i], h)>60)) return; seen.add(i); nv.rad.push(i); });
+      let c = Core.matchSegment(S, { lat:p[0], lng:p[1], heading:h, moving:true, speed:0, acc:5 }, prev);
+      if (c && c.flag===2 && !est) c = null;
+      if (!c) continue;
+      prev = c;
+      if (cur==null) cur = c.lim;
+      else if (c.lim===cur) cand = null;
+      else if (cand && cand.lim===c.lim){ if (++cand.n >= 3){ if (nv.lims.length < 200) nv.lims.push({ lat:cand.lat, lng:cand.lng, lim:c.lim }); cur = c.lim; cand = null; } } // 3 leituras seguidas: mudou mesmo
+      else cand = { lim:c.lim, n:1, lat:p[0], lng:p[1] };
+    }
+    if (a <= end){ setTimeout(chunk, 0); return; }
+    if (MAPV && mapOn){ MAPV.setLimits({ limits: nv.lims }).catch(()=>{}); mapRad = null; mapRadars(opt(), true); }
+  };
+  chunk();
 }
 function mapRoute(){
+  $('ovBtn').hidden = !(nav && navDest);
   if (!MAPV || !mapOn) return;
   MAPV.setRoute(nav && navDest ? { pts: nav.pts.flat(), destLat: navDest.lat, destLng: navDest.lng, name: navDest.name } : {}).catch(()=>{});
+  MAPV.setLimits({ limits: nav && navDest && nav.lims ? nav.lims : [] }).catch(()=>{});
 }
-if (MAPV){ $('oMap').addEventListener('change', mapSync); window.addEventListener('resize', ()=>setTimeout(mapSync, 300)); }
-function navWait(txt){ $('navBox').hidden = false; $('navArw').textContent = '…'; $('navDist').textContent = txt; $('navTxt').textContent = navDest ? navDest.name : ''; $('navEta').textContent = ''; }
+if (MAPV){
+  MAPV.addListener('user', e=>mapExplore(e.phase));
+  MAPV.addListener('region', e=>{
+    if (mapFollow) return;
+    viewC = e.radius <= 15000 ? { lat:e.lat, lng:e.lng, r:Math.min(6000, Math.max(800, e.radius)), k:e.lat.toFixed(2)+','+e.lng.toFixed(2)+','+Math.round(e.radius/1000) } : null;
+    if (R) mapRadars(opt());
+  });
+  $('oMap').addEventListener('change', mapSync);
+  $('recBtn').addEventListener('click', mapRecenter); $('recFab').addEventListener('click', mapRecenter);
+  $('ovBtn').addEventListener('click', ()=>{ if (!nav) return; MAPV.overview().catch(()=>{}); mapExplore('end'); });
+  setInterval(()=>{ if (!mapOn) return; if (!mapFollow && recAt){ if (Date.now() >= recAt) mapRecenter(); else followUi(); } else hitSync(); }, 500);
+  window.addEventListener('resize', ()=>setTimeout(hitSync, 300));
+  if (window.ResizeObserver){ const ro = new ResizeObserver(()=>hitSync()); document.querySelectorAll('.ui').forEach(el=>ro.observe(el)); }
+}
+function navWait(txt){ $('navBox').hidden = false; $('navArw').textContent = '…'; $('navDist').textContent = txt; $('navTxt').textContent = navDest ? navDest.name : ''; $('etaBox').hidden = true; }
 async function calcRoute(re){
   if (!ROUTE || !navDest || !fix || navBusy) return;
   navBusy = true; lastRoute = Date.now(); const dest = navDest;
@@ -718,7 +939,7 @@ async function calcRoute(re){
     const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked });
     const nv = Core.navBuild(r); if (!nv) throw new Error('rota vazia');
     if (navDest !== dest) return; // cancelada ou trocada enquanto calculava
-    nav = nv; navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
+    nav = nv; nv.id = Date.now(); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
     if (trip) trip.dest = dest.name;
     say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`, 1);
     if (fix) tick();
@@ -751,7 +972,8 @@ function navTick(){
   }
   const eta = new Date(Date.now() + (nav.total>0 ? nav.time*p.remain/nav.total : 0)*1000), re = offN>=4;
   $('navBox').hidden = false; $('navArw').textContent = re ? '…' : arw(m.icon); $('navDist').textContent = re ? 'Recalculando' : fmtD(p.distTo); $('navTxt').textContent = m.text;
-  $('navEta').textContent = `${navDest.name} · ${fmtD(p.remain)} · chegada ${eta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`;
+  $('etaBox').hidden = false; $('etaT').textContent = 'Chegada '+eta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  $('etaS').textContent = `${navDest.name} · ${fmtD(p.remain)} · ${durTxt(Math.max(60, (eta-Date.now())/1000))}`;
   if (re) return { icon: Core.Tripper.REROUTE, dist:0, wait:true };
   return { icon:m.icon, dist:p.distTo, next: m2 && m2.at-m.at<250 ? Core.navSmall(m2.icon) : null, eta:[eta.getHours(), eta.getMinutes()] };
 }
@@ -805,7 +1027,7 @@ function goTo(d){
   if (watchId==null){ startGps(); navWait('Esperando o GPS'); }
   else if (fix){ navWait('Calculando rota'); calcRoute(false); }
   else navWait('Esperando o GPS');
-  window.scrollTo(0,0);
+  uiClose();
 }
 if (ROUTE){
   $('destForm').addEventListener('submit', async e=>{
@@ -931,8 +1153,9 @@ function simPick(o, used){
   return best;
 }
 $('sim').addEventListener('click', ()=>{
+  uiClose();
   if (sim){ stopAll(); return; }
-  if (!R){ showBanner('Espere a base de radares terminar de carregar.'); return; }
+  if (!R){ showBanner('Espere a base de radares terminar de carregar.'); setTimeout(()=>showBanner(''),5000); return; }
   const route = nav && navDest; // com rota calculada, a simulação percorre a rota (e manda as setas ao Tripper)
   stopAll(!!route); unlockAudio(); alertState.clear();
   const used = new Set(); let cur = -1, s = 0, v = 0, h = 0, n = 0, last = Date.now();
@@ -961,15 +1184,34 @@ $('sim').addEventListener('click', ()=>{
   if (NATIVE) BGEO.addWatcher({ backgroundMessage: 'Simulação do Radar SP.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: true, distanceFilter: 0 },
     () => { if (document.hidden) bgStats.fixes++; step(); }).then(id => { if (sim) sim.wid = id; else BGEO.removeWatcher({ id }).catch(()=>{}); });
   mapSync();
-  $('sim').textContent='Parar'; say(route ? 'Simulação da rota ligada.' : 'Simulação ligada. Vou passar por 10 radares.',1);
+  $('simT').textContent='Parar a simulação'; $('go').textContent='Parar'; $('go').className='btn stop'; say(route ? 'Simulação da rota ligada.' : 'Simulação ligada. Vou passar por 10 radares.',1);
 });
 $('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
 $('refresh').addEventListener('click', ()=>loadData(true));
 
 // sem zoom por gesto de pinça ou dois toques
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev, e=>e.preventDefault(), { passive:false }));
-let lastTouch = 0; document.addEventListener('touchend', e=>{ const t=Date.now(); if (t-lastTouch<350 && !e.target.closest('select,input')) e.preventDefault(); lastTouch=t; }, { passive:false });
+let lastTouch = 0, lastXY = [0,0]; document.addEventListener('touchend', e=>{ const t=Date.now(), c=e.changedTouches[0], xy=[c.clientX,c.clientY];
+  if (t-lastTouch<350 && Math.hypot(xy[0]-lastXY[0], xy[1]-lastXY[1])<30 && !e.target.closest('select,input')) e.preventDefault(); lastTouch=t; lastXY=xy; }, { passive:false }); // só dois toques no mesmo lugar
 if (NATIVE){ document.body.classList.add('native'); }
+/* ---------- menu lateral e telas ----------
+ * Ajustes, Viagens, Tripper e Como usar ficam no menu (☰); cada item abre uma tela própria, e Voltar retorna ao menu. */
+function uiClose(){ document.querySelectorAll('.page.open').forEach(p=>p.classList.remove('open')); $('drawer').classList.remove('open'); $('scrim').classList.remove('open'); hitSync(); }
+function openDrawer(){ uiClose(); $('drawer').classList.add('open'); $('scrim').classList.add('open'); hitSync(); }
+function openPage(id){ uiClose(); $(id).classList.add('open'); hitSync(); }
+$('menuBtn').addEventListener('click', openDrawer);
+$('scrim').addEventListener('click', uiClose);
+document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>openPage(b.dataset.page)));
+document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const search = b.closest('.page').id==='pgSearch'; uiClose(); if (!search) openDrawer(); }));
+if (ROUTE){
+  $('searchTxt').textContent = 'Para onde vamos?';
+  $('searchBtn').addEventListener('click', ()=>{ openPage('pgSearch'); $('destQ').focus(); if (!$('destQ').value) showHome(); });
+}
+// o que muda de tamanho na tela principal: rota ligada (some a busca) e a bolinha do GPS, espelho do estado que fica no menu
+new MutationObserver(()=>{ document.body.classList.toggle('nav', !$('navBox').hidden); hitSync(); }).observe($('navBox'), { attributes:true, attributeFilter:['hidden'] });
+new MutationObserver(()=>{ const c = $('gpsPill').classList; $('gpsDot').className = 'gdot' + (c.contains('ok') ? ' ok' : c.contains('warn') ? ' warn' : ''); }).observe($('gpsPill'), { attributes:true, attributeFilter:['class'] });
+
+if (MAPV) mapSync();
 else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 loadData(false);
 }

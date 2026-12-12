@@ -4,6 +4,7 @@ import Capacitor
 import AVFoundation
 import CoreBluetooth
 import MapKit
+import WebKit
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -15,6 +16,11 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
 /// Registra os plugins do próprio app (voz, Tripper Pod, rotas e mapa).
 class RadarBridgeViewController: CAPBridgeViewController {
+    /// WebView própria, que deixa o toque passar para o mapa atrás da página (ver PassWebView).
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        PassWebView(frame: frame, configuration: configuration)
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoiceAlertPlugin())
         bridge?.registerPluginInstance(TripperPlugin())
@@ -473,44 +479,81 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
 
 // MARK: - Mapa
 
-/// Mapa do Apple Maps por cima da página, num retângulo que a página informa (fica preso no topo da tela).
-/// Mostra a rota em azul, o destino e a posição, com o mapa girando no rumo da moto.
+/// WKWebView do app: o mapa fica atrás da página e, fora dos cartões (retângulos que a página informa),
+/// o toque passa direto para o mapa, para arrastar, girar e tocar nos radares.
+class PassWebView: WKWebView {
+    weak var passMap: UIView?
+    var passBlock = true          // true: a página fica com todos os toques (menu ou tela aberta)
+    var passRects: [CGRect] = []  // cartões da página por cima do mapa
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let m = passMap, !m.isHidden, !passBlock, !passRects.contains(where: { $0.contains(point) }) {
+            return m.hitTest(convert(point, to: m), with: event) ?? m
+        }
+        return super.hitTest(point, with: event)
+    }
+}
+
+/// Mapa do Apple Maps em tela cheia, atrás da página (a página fica transparente e desenha os cartões por cima).
+/// Mostra a rota em azul, o destino, os radares, as trocas de limite e a posição, com o mapa girando no rumo da moto.
+/// Quando a pessoa arrasta o mapa, ele para de seguir a posição até a página pedir `follow` de novo.
 @objc(MapPlugin)
-public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
+public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestureRecognizerDelegate {
     public let identifier = "MapPlugin"
     public let jsName = "MapView"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "show", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "layout", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setRoute", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setPosition", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setRadars", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setRadars", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setLimits", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "follow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "overview", returnType: CAPPluginReturnPromise)
     ]
     private var radars: [RadarPin] = []
+    private var limits: [LimitPin] = []
     private var map: MKMapView?
     private let me = MKPointAnnotation()
     private var meAdded = false
+    private weak var meView: MKAnnotationView?
     private var dest: MKPointAnnotation?
     private var line: MKPolyline?
+    private var following = true
+    private var touching = 0
+    private var hasPos = false
+    private var heading = 0.0
+    private var speed = 0.0
+    private var puck = false
 
     @objc func show(_ call: CAPPluginCall) {
-        let top = CGFloat(call.getDouble("top") ?? 60), left = CGFloat(call.getDouble("left") ?? 12)
-        let width = CGFloat(call.getDouble("width") ?? 300), height = CGFloat(call.getDouble("height") ?? 300)
         DispatchQueue.main.async {
-            guard let host = self.bridge?.viewController?.view else { call.reject("sem tela"); return }
+            guard let wv = self.bridge?.webView else { call.reject("sem tela"); return }
             let m: MKMapView
             if let cur = self.map { m = cur } else {
-                m = MKMapView(frame: .zero)
+                m = MKMapView(frame: wv.bounds)
+                m.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 m.delegate = self
                 m.overrideUserInterfaceStyle = .dark
                 m.showsCompass = false
                 m.showsTraffic = true
-                m.layer.cornerRadius = 22
-                m.clipsToBounds = true
-                host.addSubview(m)
+                m.insetsLayoutMarginsFromSafeArea = false
+                let gs: [UIGestureRecognizer] = [
+                    UIPanGestureRecognizer(target: self, action: #selector(self.userGesture(_:))),
+                    UIPinchGestureRecognizer(target: self, action: #selector(self.userGesture(_:))),
+                    UIRotationGestureRecognizer(target: self, action: #selector(self.userGesture(_:)))
+                ]
+                for g in gs { g.delegate = self; g.cancelsTouchesInView = false; m.addGestureRecognizer(g) }
+                // a página fica transparente para o mapa aparecer por trás dela
+                wv.isOpaque = false
+                wv.scrollView.isOpaque = false
+                wv.scrollView.backgroundColor = .clear
+                wv.insertSubview(m, at: 0)
+                (wv as? PassWebView)?.passMap = m
                 self.map = m
             }
-            m.frame = CGRect(x: left, y: top, width: width, height: height)
+            m.frame = wv.bounds
             m.isHidden = false
             call.resolve()
         }
@@ -518,6 +561,28 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
 
     @objc func hide(_ call: CAPPluginCall) {
         DispatchQueue.main.async { self.map?.isHidden = true; call.resolve() }
+    }
+
+    /// rects: [x, y, largura, altura, ...] dos cartões da página; block: a página fica com todos os toques;
+    /// top/bottom: quanto os cartões cobrem em cima e embaixo, para a posição ficar no meio da parte livre.
+    @objc func layout(_ call: CAPPluginCall) {
+        let flat = call.getArray("rects")?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
+        let block = call.getBool("block") ?? false
+        let top = CGFloat(call.getDouble("top") ?? 0), bottom = CGFloat(call.getDouble("bottom") ?? 0)
+        DispatchQueue.main.async {
+            var rs: [CGRect] = []
+            var i = 0
+            while i + 3 < flat.count { rs.append(CGRect(x: flat[i], y: flat[i + 1], width: flat[i + 2], height: flat[i + 3])); i += 4 }
+            if let pv = self.bridge?.webView as? PassWebView { pv.passRects = rs; pv.passBlock = block }
+            if let m = self.map {
+                let mg = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+                if m.layoutMargins != mg {
+                    m.layoutMargins = mg
+                    if self.following && self.hasPos { self.moveCamera(animated: false) }
+                }
+            }
+            call.resolve()
+        }
     }
 
     /// pts: [lat, lng, lat, lng, ...] da rota; sem pts, apaga a rota.
@@ -543,7 +608,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
                     self.dest = d
                     m.addAnnotation(d)
                 }
-                if !self.meAdded { // sem posição ainda: mostra a rota inteira
+                if !self.hasPos { // sem posição ainda: mostra a rota inteira
                     m.setVisibleMapRect(l.boundingMapRect, edgePadding: UIEdgeInsets(top: 30, left: 30, bottom: 30, right: 30), animated: false)
                 }
             }
@@ -551,20 +616,94 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
         }
     }
 
+    /// puck: false só centraliza o mapa (última posição conhecida, antes de o GPS ligar), sem desenhar o marcador.
     @objc func setPosition(_ call: CAPPluginCall) {
         guard let lat = call.getDouble("lat"), let lng = call.getDouble("lng") else { call.resolve(); return }
-        let heading = call.getDouble("heading") ?? 0, speed = call.getDouble("speed") ?? 0
+        let heading = call.getDouble("heading") ?? 0, speed = call.getDouble("speed") ?? 0, puck = call.getBool("puck") ?? true
         DispatchQueue.main.async {
             guard let m = self.map, !m.isHidden else { call.resolve(); return }
-            let c = CLLocationCoordinate2D(latitude: lat, longitude: lng)
-            self.me.coordinate = c
-            if !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
-            // mais rápido, mais de longe; o mapa gira para o rumo ficar para cima
-            let dist = min(1800.0, 550.0 + max(0, speed) * 45.0)
-            let cam = MKMapCamera(lookingAtCenter: c, fromDistance: dist, pitch: 40, heading: heading)
-            m.setCamera(cam, animated: true)
+            self.me.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+            self.heading = heading; self.speed = speed; self.puck = puck; self.hasPos = true
+            if puck && !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
+            if self.following && self.touching == 0 { self.moveCamera(animated: true) }
+            self.rotateMe()
             call.resolve()
         }
+    }
+
+    /// Câmera na posição: mais rápido, mais de longe; o mapa gira para o rumo ficar para cima.
+    private func moveCamera(animated: Bool) {
+        guard let m = map, hasPos else { return }
+        let cam = puck
+            ? MKMapCamera(lookingAtCenter: me.coordinate, fromDistance: min(1800.0, 550.0 + max(0, speed) * 45.0), pitch: 40, heading: heading)
+            : MKMapCamera(lookingAtCenter: me.coordinate, fromDistance: 2500, pitch: 0, heading: 0)
+        m.setCamera(cam, animated: animated)
+    }
+
+    /// A seta da posição aponta para o rumo mesmo com o mapa solto (girado de outro jeito).
+    private func rotateMe() {
+        guard let m = map, let v = meView else { return }
+        v.transform = CGAffineTransform(rotationAngle: CGFloat((heading - m.camera.heading) * .pi / 180))
+    }
+
+    /// Volta a seguir a posição.
+    @objc func follow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.following = true
+            if let m = self.map { for a in m.selectedAnnotations { m.deselectAnnotation(a, animated: false) } }
+            self.moveCamera(animated: true)
+            call.resolve()
+        }
+    }
+
+    /// Mostra a rota inteira; o mapa fica solto até a página pedir `follow`.
+    @objc func overview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let m = self.map, let l = self.line {
+                self.following = false
+                m.setVisibleMapRect(l.boundingMapRect, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: 40, right: 40), animated: true)
+            }
+            call.resolve()
+        }
+    }
+
+    @objc private func userGesture(_ g: UIGestureRecognizer) {
+        switch g.state {
+        case .began:
+            touching += 1
+            following = false
+            notifyListeners("user", data: ["phase": "start"])
+        case .ended, .cancelled, .failed:
+            touching = max(0, touching - 1)
+            if touching == 0 { notifyListeners("user", data: ["phase": "end"]) }
+        default: break
+        }
+    }
+
+    public func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    public func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { rotateMe() }
+
+    /// Com o mapa solto, avisa a página de onde ele parou, para ela mandar os radares daquela região.
+    public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        rotateMe()
+        guard !following else { return }
+        let r = mapView.region
+        notifyListeners("region", data: ["lat": r.center.latitude, "lng": r.center.longitude,
+                                         "radius": max(r.span.latitudeDelta, r.span.longitudeDelta) * 111_320 / 2])
+    }
+
+    /// Tocar num radar ou numa placa abre o balão com os detalhes e solta o mapa, para dar tempo de ler.
+    public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
+        guard let a = view.annotation as? MKPointAnnotation, a is RadarPin || a is LimitPin else { return }
+        if meAdded {
+            let d = CLLocation(latitude: a.coordinate.latitude, longitude: a.coordinate.longitude)
+                .distance(from: CLLocation(latitude: me.coordinate.latitude, longitude: me.coordinate.longitude))
+            a.subtitle = d >= 1000 ? String(format: "a %.1f km de você", d / 1000).replacingOccurrences(of: ".", with: ",")
+                                   : "a \(Int((d / 10).rounded()) * 10) m de você"
+        }
+        following = false
+        notifyListeners("user", data: ["phase": "end"])
     }
 
     public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
@@ -592,12 +731,50 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
                 p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
                 p.kind = (r["kind"] as? NSNumber)?.intValue ?? 0
                 p.lim = (r["lim"] as? NSNumber)?.intValue ?? 0
-                p.title = p.kind == 1 ? "Radar de trecho" : p.kind == 2 ? "Radar de semáforo" : "Radar"
+                p.title = (p.kind == 1 ? "Radar de trecho" : p.kind == 2 ? "Radar de semáforo" : "Radar") + (p.lim > 0 ? " · \(p.lim) km/h" : "")
                 pins.append(p)
             }
             self.radars = pins
             m.addAnnotations(pins)
             call.resolve()
+        }
+    }
+
+    /// limits: [{ lat, lng, lim }] — placas nos pontos da rota em que o limite da via muda.
+    @objc func setLimits(_ call: CAPPluginCall) {
+        let list = call.getArray("limits")?.compactMap { $0 as? [String: Any] } ?? []
+        DispatchQueue.main.async {
+            guard let m = self.map else { call.resolve(); return }
+            m.removeAnnotations(self.limits)
+            var pins: [LimitPin] = []
+            for r in list {
+                guard let la = (r["lat"] as? NSNumber)?.doubleValue, let lo = (r["lng"] as? NSNumber)?.doubleValue else { continue }
+                let p = LimitPin()
+                p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
+                p.lim = (r["lim"] as? NSNumber)?.intValue ?? 0
+                p.title = "Limite passa a \(p.lim) km/h"
+                pins.append(p)
+            }
+            self.limits = pins
+            m.addAnnotations(pins)
+            call.resolve()
+        }
+    }
+
+    /// Placa redonda pequena (fundo branco, aro vermelho) com o limite dentro.
+    private static func signImage(_ lim: Int) -> UIImage {
+        let s: CGFloat = 26
+        return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { _ in
+            let p = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: s - 4, height: s - 4))
+            UIColor(white: 0.96, alpha: 1).setFill()
+            UIColor(red: 0.84, green: 0.15, blue: 0.12, alpha: 1).setStroke()
+            p.lineWidth = 3.5
+            p.fill()
+            p.stroke()
+            let t = String(lim) as NSString
+            let at: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: lim >= 100 ? 9 : 11, weight: .bold), .foregroundColor: UIColor.black]
+            let sz = t.size(withAttributes: at)
+            t.draw(at: CGPoint(x: (s - sz.width) / 2, y: (s - sz.height) / 2), withAttributes: at)
         }
     }
 
@@ -610,7 +787,18 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
             v.glyphText = r.lim > 0 ? String(r.lim) : "!"
             v.glyphImage = nil
             v.titleVisibility = .hidden
+            v.subtitleVisibility = .hidden
+            v.canShowCallout = true
             v.displayPriority = .defaultHigh
+            return v
+        }
+        if let l = annotation as? LimitPin {
+            let id = "lim\(l.lim)"
+            let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: l, reuseIdentifier: id)
+            v.annotation = l
+            v.image = MapPlugin.signImage(l.lim)
+            v.canShowCallout = true
+            v.displayPriority = .defaultLow
             return v
         }
         guard annotation === me else { return nil }
@@ -620,6 +808,8 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
         let cfg = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
         v.image = UIImage(systemName: "location.north.circle.fill", withConfiguration: cfg)?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
         v.displayPriority = .required
+        meView = v
+        rotateMe()
         return v
     }
 }
@@ -627,5 +817,10 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
 /// Marcador de radar no mapa: vermelho (fixo), laranja (trecho) ou roxo (semáforo), com o limite dentro.
 class RadarPin: MKPointAnnotation {
     var kind = 0
+    var lim = 0
+}
+
+/// Placa de troca de limite ao longo da rota.
+class LimitPin: MKPointAnnotation {
     var lim = 0
 }
