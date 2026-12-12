@@ -13,12 +13,13 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Registra os plugins do próprio app (voz, Tripper Pod e rotas).
+/// Registra os plugins do próprio app (voz, Tripper Pod, rotas e mapa).
 class RadarBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoiceAlertPlugin())
         bridge?.registerPluginInstance(TripperPlugin())
         bridge?.registerPluginInstance(RoutePlugin())
+        bridge?.registerPluginInstance(MapPlugin())
     }
 }
 
@@ -467,5 +468,123 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["distance": r.distance, "time": r.expectedTravelTime, "name": r.name, "steps": steps])
             }
         }
+    }
+}
+
+// MARK: - Mapa
+
+/// Mapa do Apple Maps por cima da página, num retângulo que a página informa (fica preso no topo da tela).
+/// Mostra a rota em azul, o destino e a posição, com o mapa girando no rumo da moto.
+@objc(MapPlugin)
+public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate {
+    public let identifier = "MapPlugin"
+    public let jsName = "MapView"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "show", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setRoute", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setPosition", returnType: CAPPluginReturnPromise)
+    ]
+    private var map: MKMapView?
+    private let me = MKPointAnnotation()
+    private var meAdded = false
+    private var dest: MKPointAnnotation?
+    private var line: MKPolyline?
+
+    @objc func show(_ call: CAPPluginCall) {
+        let top = CGFloat(call.getDouble("top") ?? 60), left = CGFloat(call.getDouble("left") ?? 12)
+        let width = CGFloat(call.getDouble("width") ?? 300), height = CGFloat(call.getDouble("height") ?? 300)
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController?.view else { call.reject("sem tela"); return }
+            let m: MKMapView
+            if let cur = self.map { m = cur } else {
+                m = MKMapView(frame: .zero)
+                m.delegate = self
+                m.overrideUserInterfaceStyle = .dark
+                m.showsCompass = false
+                m.showsTraffic = true
+                m.layer.cornerRadius = 22
+                m.clipsToBounds = true
+                host.addSubview(m)
+                self.map = m
+            }
+            m.frame = CGRect(x: left, y: top, width: width, height: height)
+            m.isHidden = false
+            call.resolve()
+        }
+    }
+
+    @objc func hide(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.map?.isHidden = true; call.resolve() }
+    }
+
+    /// pts: [lat, lng, lat, lng, ...] da rota; sem pts, apaga a rota.
+    @objc func setRoute(_ call: CAPPluginCall) {
+        let flat = call.getArray("pts")?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
+        let dLat = call.getDouble("destLat"), dLng = call.getDouble("destLng"), name = call.getString("name")
+        DispatchQueue.main.async {
+            guard let m = self.map else { call.resolve(); return }
+            if let l = self.line { m.removeOverlay(l); self.line = nil }
+            if let d = self.dest { m.removeAnnotation(d); self.dest = nil }
+            if flat.count >= 4 {
+                var cs: [CLLocationCoordinate2D] = []
+                cs.reserveCapacity(flat.count / 2)
+                var i = 0
+                while i + 1 < flat.count { cs.append(CLLocationCoordinate2D(latitude: flat[i], longitude: flat[i + 1])); i += 2 }
+                let l = MKPolyline(coordinates: cs, count: cs.count)
+                self.line = l
+                m.addOverlay(l)
+                if let la = dLat, let lo = dLng {
+                    let d = MKPointAnnotation()
+                    d.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
+                    d.title = name
+                    self.dest = d
+                    m.addAnnotation(d)
+                }
+                if !self.meAdded { // sem posição ainda: mostra a rota inteira
+                    m.setVisibleMapRect(l.boundingMapRect, edgePadding: UIEdgeInsets(top: 30, left: 30, bottom: 30, right: 30), animated: false)
+                }
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func setPosition(_ call: CAPPluginCall) {
+        guard let lat = call.getDouble("lat"), let lng = call.getDouble("lng") else { call.resolve(); return }
+        let heading = call.getDouble("heading") ?? 0, speed = call.getDouble("speed") ?? 0
+        DispatchQueue.main.async {
+            guard let m = self.map, !m.isHidden else { call.resolve(); return }
+            let c = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+            self.me.coordinate = c
+            if !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
+            // mais rápido, mais de longe; o mapa gira para o rumo ficar para cima
+            let dist = min(1800.0, 550.0 + max(0, speed) * 45.0)
+            let cam = MKMapCamera(lookingAtCenter: c, fromDistance: dist, pitch: 40, heading: heading)
+            m.setCamera(cam, animated: true)
+            call.resolve()
+        }
+    }
+
+    public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+        if let l = overlay as? MKPolyline {
+            let r = MKPolylineRenderer(polyline: l)
+            r.strokeColor = UIColor.systemBlue
+            r.lineWidth = 7
+            r.lineCap = .round
+            r.lineJoin = .round
+            return r
+        }
+        return MKOverlayRenderer(overlay: overlay)
+    }
+
+    public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        guard annotation === me else { return nil }
+        let id = "me"
+        let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: annotation, reuseIdentifier: id)
+        v.annotation = annotation
+        let cfg = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
+        v.image = UIImage(systemName: "location.north.circle.fill", withConfiguration: cfg)?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+        v.displayPriority = .required
+        return v
     }
 }

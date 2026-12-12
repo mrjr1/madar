@@ -76,6 +76,15 @@ input[type=search],input[type=text]{-webkit-user-select:text;user-select:text}
 .list:not(:empty){margin-top:8px}
 .item{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--paper);padding:10px 14px;min-height:48px;cursor:pointer}
 .item b{display:block;font-size:16px}.item small{color:var(--muted);font-size:13px}
+#mapSlot{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;height:38vh;border-radius:22px;background:rgba(255,250,229,.08);pointer-events:none}
+body.map #mapSlot{display:block}
+body.map .app{padding-top:calc(38vh + 20px)}
+.irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.star{width:48px;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--amber);font-size:22px;cursor:pointer}
+.lhead{font-size:13px;color:var(--muted);margin:6px 2px 0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
+.chips:empty{display:none}
+.chip{flex:none;border:0;border-radius:99px;min-height:44px;padding:0 16px;background:rgba(255,250,229,.14);color:var(--paper);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
 .navc{background:var(--blue);border-radius:22px;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
 .navc[hidden]{display:none}
 .navc .arw{font-size:52px;line-height:1;min-width:64px;text-align:center;font-weight:700;white-space:nowrap}
@@ -134,6 +143,7 @@ html[data-theme=glass] .sign{box-shadow:inset 0 2px 6px rgba(0,0,0,.18),0 0 0 1p
 try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentElement.dataset.theme='glass'; document.querySelector('meta[name=theme-color]').content='#0A0F1F'; } }catch(e){}</script>
 </head>
 <body>
+<div id="mapSlot" aria-hidden="true"></div>
 <div class="app">
   <header>
     <h1>Radar SP</h1>
@@ -165,6 +175,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentEle
       <input type="search" id="destQ" placeholder="Para onde vamos?" enterkeyhint="search" autocomplete="off" autocorrect="off">
       <button class="btn alt" type="submit">Buscar</button>
     </form>
+    <div class="chips" id="favChips"></div>
     <div class="list" id="destRes"></div>
   </section>
 
@@ -200,6 +211,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentEle
         <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
       <label class="row">Primeiro aviso de radar
         <select id="oFar"><option value="300">300 m</option><option value="500" selected>500 m</option><option value="800">800 m</option></select></label>
+      <label class="row onlyNative">Mostrar o mapa enquanto roda <input type="checkbox" id="oMap" checked></label>
       <label class="row onlyNative">Rotas: evitar pedágios <input type="checkbox" id="oToll"></label>
       <label class="row onlyNative">Rotas: evitar rodovias <input type="checkbox" id="oHwy"></label>
       <button class="btn alt" id="testVoice" type="button">Testar voz no fone</button>
@@ -235,7 +247,7 @@ try{ if (localStorage.getItem('radar-sp-theme')==='glass'){ document.documentEle
     <ol class="help">
       <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Radar SP › Localização › Sempre).</li>
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Radar SP usa o GPS.</li>
-      <li>Para navegar, digite o destino em <b>Para onde vamos?</b> e toque num resultado. A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
+      <li>Para navegar, digite o destino em <b>Para onde vamos?</b> e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca. O mapa aparece no topo, com a rota em azul e a sua posição. A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
       <li>Toque em <b>Parar</b> ao chegar, para economizar bateria. Cada trecho entre Iniciar e Parar fica gravado em <b>Viagens</b>.</li>
       <li>Voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> e escolha em Ajustes › Voz aqui no app.</li>
     </ol>
@@ -272,7 +284,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -290,7 +302,7 @@ $('oTheme').addEventListener('change', e=>{ applyTheme(e.target.value); try{ loc
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
 const VOICE = NATIVE ? CAP.registerPlugin('VoiceAlert') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
-const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null, ROUTE = NATIVE ? CAP.registerPlugin('Route') : null;
+const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null, ROUTE = NATIVE ? CAP.registerPlugin('Route') : null, MAPV = NATIVE ? CAP.registerPlugin('MapView') : null;
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
 async function loadVoices(){
@@ -445,6 +457,7 @@ function tick(){
   $('gpsPill').textContent = sim ? 'Simulando' : `GPS ±${Math.round(fix.acc||0)} m`; $('gpsPill').className = 'pill ' + (sim||fix.acc<=25 ? 'ok':'warn');
   $('gpsInfo').textContent = fix.heading!=null ? `rumo ${Math.round(fix.heading)}°` : 'parado: rumo desconhecido';
   navInfo = navTick();
+  if (mapOn && !document.hidden) MAPV.setPosition({ lat:fix.lat, lng:fix.lng, heading:fix.heading||0, speed:fix.speed||0 }).catch(()=>{});
   if (!R || !S){ podUpdate(kmh, false, null); return; }
 
   // limite da via
@@ -566,6 +579,7 @@ function stopAll(keepNav){
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Iniciar'; $('go').className='btn'; $('sim').textContent='Simular';
   if (TRIP) podSend(null);
+  mapSync();
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
 }
 $('go').addEventListener('click', ()=>{
@@ -587,6 +601,7 @@ function startGps(){
     watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
   }
   $('go').textContent='Parar'; $('go').className='btn stop';
+  mapSync();
 }
 
 /* ---------- navegação curva a curva ----------
@@ -599,7 +614,21 @@ const lc = t => t.charAt(0).toLowerCase()+t.slice(1);
 const durTxt = sec => { const m = Math.round(sec/60); return m>=60 ? Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min' : m+' min'; };
 const durSay = sec => { const m = Math.max(1, Math.round(sec/60)), h = Math.floor(m/60), r = m%60; return h ? h+(h>1?' horas':' hora')+(r ? ' e '+r+' minutos' : '') : m+(m>1?' minutos':' minuto'); };
 const distSay = d => { if (d<1000) return Core.roundM(d); const k = Math.round(d/100)/10; return String(k).replace('.',' vírgula ')+(k===1 ? ' quilômetro' : ' quilômetros'); };
-function endNav(){ nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; }
+function endNav(){ nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; mapRoute(); }
+/* Mapa nativo (Apple Maps) preso no topo da tela: a página só reserva o espaço e diz onde ele fica. */
+let mapOn = false;
+function mapSync(){
+  if (!MAPV) return;
+  const want = $('oMap').checked && (watchId!=null || !!sim);
+  document.body.classList.toggle('map', want);
+  if (want){ const r = $('mapSlot').getBoundingClientRect(); MAPV.show({ top:r.top, left:r.left, width:r.width, height:r.height }).catch(()=>{}); if (!mapOn){ mapOn = true; mapRoute(); } }
+  else if (mapOn){ mapOn = false; MAPV.hide().catch(()=>{}); }
+}
+function mapRoute(){
+  if (!MAPV || !mapOn) return;
+  MAPV.setRoute(nav && navDest ? { pts: nav.pts.flat(), destLat: navDest.lat, destLng: navDest.lng, name: navDest.name } : {}).catch(()=>{});
+}
+if (MAPV){ $('oMap').addEventListener('change', mapSync); window.addEventListener('resize', ()=>setTimeout(mapSync, 300)); }
 function navWait(txt){ $('navBox').hidden = false; $('navArw').textContent = '…'; $('navDist').textContent = txt; $('navTxt').textContent = navDest ? navDest.name : ''; $('navEta').textContent = ''; }
 async function calcRoute(re){
   if (!ROUTE || !navDest || !fix || navBusy) return;
@@ -608,7 +637,7 @@ async function calcRoute(re){
     const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked });
     const nv = Core.navBuild(r); if (!nv) throw new Error('rota vazia');
     if (navDest !== dest) return; // cancelada ou trocada enquanto calculava
-    nav = nv; navSt = {}; navSaid.clear(); offN = 0; showBanner('');
+    nav = nv; navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
     if (trip) trip.dest = dest.name;
     say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`, 1);
     if (fix) tick();
@@ -651,13 +680,41 @@ $('navEnd').addEventListener('click', ()=>{ endNav(); say('Rota encerrada.', 1);
 const DESTS = 'radar-sp-dest';
 function recents(){ try{ return JSON.parse(localStorage.getItem(DESTS)||'[]'); }catch(e){ return []; } }
 function lastKnown(){ if (fix) return fix; try{ const p = JSON.parse(localStorage.getItem('radar-sp-last')||'null'); if (p) return p; }catch(e){} return { lat:-23.5614, lng:-46.6559 }; }
-function showList(items, empty){
-  const box = $('destRes'); box.innerHTML = '';
-  if (!items.length && empty){ const p = document.createElement('small'); p.textContent = empty; box.append(p); return; }
-  items.forEach(d=>{ const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
-    const n = document.createElement('b'); n.textContent = d.name || d.address; const a = document.createElement('small'); a.textContent = d.address || '';
-    b.append(n, a); b.addEventListener('click', ()=>goTo(d)); box.append(b); });
+const FAVS = 'radar-sp-fav';
+function favs(){ try{ return JSON.parse(localStorage.getItem(FAVS)||'[]'); }catch(e){ return []; } }
+const samePlace = (a,b) => Math.abs(a.lat-b.lat)<1e-4 && Math.abs(a.lng-b.lng)<1e-4;
+function favToggle(d){
+  let a = favs(); const i = a.findIndex(x=>samePlace(x,d));
+  if (i>=0){ if (!confirm('Tirar "'+a[i].name+'" dos favoritos?')) return false; a.splice(i,1); }
+  else { const nm = (prompt('Nome do favorito (por exemplo: Casa, Trabalho):', d.name || d.address || '')||'').trim(); if (!nm) return false;
+    a.push({ name:nm, address:d.address || d.name || '', lat:d.lat, lng:d.lng }); }
+  try{ localStorage.setItem(FAVS, JSON.stringify(a.slice(0,30))); }catch(e){}
+  renderFavs(); return true;
 }
+function renderFavs(){
+  const box = $('favChips'); box.innerHTML = '';
+  favs().forEach(d=>{ const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = '★ '+d.name; b.addEventListener('click', ()=>goTo(d)); box.append(b); });
+}
+function listRow(d, redraw){
+  const row = document.createElement('div'); row.className = 'irow';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+  const n = document.createElement('b'); n.textContent = d.name || d.address; const a = document.createElement('small'); a.textContent = d.address || '';
+  b.append(n, a); b.addEventListener('click', ()=>goTo(d));
+  const st = document.createElement('button'), isFav = favs().some(x=>samePlace(x,d)); st.type = 'button'; st.className = 'star'; st.textContent = isFav ? '★' : '☆';
+  st.setAttribute('aria-label', isFav ? 'Tirar dos favoritos' : 'Guardar nos favoritos');
+  st.addEventListener('click', ()=>{ if (favToggle(d)) redraw(); });
+  row.append(b, st); return row;
+}
+let listShown = null;
+function showList(items, empty, groups){
+  const box = $('destRes'); box.innerHTML = ''; listShown = { items, empty, groups };
+  const redraw = () => groups ? showHome() : showList(items, empty);
+  if (groups){ groups.forEach(g=>{ if (!g.items.length) return; const h = document.createElement('div'); h.className = 'lhead'; h.textContent = g.title; box.append(h); g.items.forEach(d=>box.append(listRow(d, redraw))); }); if (box.childElementCount) return; }
+  if (!items.length && empty){ const p = document.createElement('small'); p.textContent = empty; box.append(p); return; }
+  items.forEach(d=>box.append(listRow(d, redraw)));
+}
+// campo vazio: favoritos e últimos destinos
+function showHome(){ const f = favs(); showList([], 'Digite um endereço ou o nome de um lugar.', [{ title:'Favoritos', items:f }, { title:'Recentes', items:recents().filter(r=>!f.some(x=>samePlace(x,r))) }]); }
 function goTo(d){
   const dest = { name: d.name || d.address || 'destino', address: d.address || '', lat: d.lat, lng: d.lng };
   try{ const a = recents().filter(x=>!(x.name===dest.name && Math.abs(x.lat-dest.lat)<1e-4 && Math.abs(x.lng-dest.lng)<1e-4)); a.unshift(dest); localStorage.setItem(DESTS, JSON.stringify(a.slice(0,8))); }catch(e){}
@@ -672,12 +729,13 @@ function goTo(d){
 if (ROUTE){
   $('destForm').addEventListener('submit', async e=>{
     e.preventDefault(); const q = $('destQ').value.trim(); $('destQ').blur();
-    if (!q){ showList(recents(), 'Digite um endereço ou o nome de um lugar.'); return; }
+    if (!q){ showHome(); return; }
     showList([], 'Buscando…'); const o = lastKnown();
     try{ const r = await ROUTE.search({ query:q, lat:o.lat, lng:o.lng }); showList(r.results||[], 'Nada encontrado.'); }
     catch(err){ showList([], 'Nada encontrado para "'+q+'". Confira a internet e tente de outro jeito.'); }
   });
-  $('destQ').addEventListener('focus', ()=>{ if (!$('destQ').value && !$('destRes').childElementCount) showList(recents()); });
+  $('destQ').addEventListener('focus', ()=>{ if (!$('destQ').value && !$('destRes').childElementCount) showHome(); });
+  renderFavs();
 }
 
 /* ---------- viagens ----------
@@ -821,6 +879,7 @@ $('sim').addEventListener('click', ()=>{
   // No app: o iOS pausa os timers em segundo plano; as leituras do GPS acordam o app e fazem a simulação andar
   if (NATIVE) BGEO.addWatcher({ backgroundMessage: 'Simulação do Radar SP.', backgroundTitle: 'Radar SP', requestPermissions: true, stale: true, distanceFilter: 0 },
     () => { if (document.hidden) bgStats.fixes++; step(); }).then(id => { if (sim) sim.wid = id; else BGEO.removeWatcher({ id }).catch(()=>{}); });
+  mapSync();
   $('sim').textContent='Parar'; say(route ? 'Simulação da rota ligada.' : 'Simulação ligada. Vou passar por 10 radares.',1);
 });
 $('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1); });
