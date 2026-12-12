@@ -549,6 +549,9 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 wv.isOpaque = false
                 wv.scrollView.isOpaque = false
                 wv.scrollView.backgroundColor = .clear
+                // o Capacitor pinta a WebView com o backgroundColor do capacitor.config.json, e o WKWebView
+                // repassa essa cor para a página como fundo opaco: sem limpar aqui, o mapa fica escondido
+                wv.backgroundColor = .clear
                 wv.insertSubview(m, at: 0)
                 (wv as? PassWebView)?.passMap = m
                 self.map = m
