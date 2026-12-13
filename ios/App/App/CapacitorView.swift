@@ -618,12 +618,19 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
     private var line: MKPolyline?
     private var following = true
     private var touching = 0
-    private var holding = false
+    private var holds = 0
+    private var holding: Bool { holds > 0 }
     private var hasPos = false
     private var heading = 0.0
     private var speed = 0.0
     private var puck = false
-    private var settleUntil = Date.distantPast
+    private var link: CADisplayLink?
+    private var camFrom: MKMapCamera?
+    private var camTo: MKMapCamera?
+    private var camT0 = 0.0
+    private var camDur = 0.0
+    private var camEase = false
+    private var lastFix = 0.0
 
     @objc func show(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -644,12 +651,15 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 ]
                 for g in gs { g.delegate = self; g.cancelsTouchesInView = false; m.addGestureRecognizer(g) }
                 // dedo encostou no mapa: a câmera para de seguir na hora (o arrastar só é reconhecido uns pontos depois)
-                let down = UILongPressGestureRecognizer(target: self, action: #selector(self.touchDown(_:)))
-                down.minimumPressDuration = 0
-                down.allowableMovement = .greatestFiniteMagnitude
-                down.delegate = self
-                down.cancelsTouchesInView = false
-                m.addGestureRecognizer(down)
+                for n in 1...2 { // um dedo, ou dois encostando juntos (pinça)
+                    let down = UILongPressGestureRecognizer(target: self, action: #selector(self.touchDown(_:)))
+                    down.minimumPressDuration = 0
+                    down.allowableMovement = .greatestFiniteMagnitude
+                    down.numberOfTouchesRequired = n
+                    down.delegate = self
+                    down.cancelsTouchesInView = false
+                    m.addGestureRecognizer(down)
+                }
                 // a página fica transparente para o mapa aparecer por trás dela
                 wv.isOpaque = false
                 wv.scrollView.isOpaque = false
@@ -686,7 +696,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 let mg = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
                 if m.layoutMargins != mg {
                     m.layoutMargins = mg
-                    if self.following && self.hasPos && !self.holding && Date() >= self.settleUntil { self.moveCamera(animated: false) }
+                    if self.following && self.hasPos && !self.holding { self.glide(0.3, ease: true) }
                 }
             }
             call.resolve()
@@ -733,7 +743,11 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             self.me.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lng)
             self.heading = heading; self.speed = speed; self.puck = puck; self.hasPos = true
             if puck && !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
-            if self.following && self.touching == 0 && !self.holding && Date() >= self.settleUntil { self.moveCamera(animated: true) }
+            // a câmera leva até a próxima leitura do GPS para chegar: movimento contínuo, sem parar entre uma leitura e outra
+            let now = CACurrentMediaTime()
+            let gap = self.lastFix > 0 ? min(1.2, max(0.25, now - self.lastFix)) : 0.5
+            self.lastFix = now
+            if self.following && self.touching == 0 && !self.holding { self.glide(gap, ease: false) }
             self.rotateMe()
             call.resolve()
         }
@@ -746,9 +760,36 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             : MKMapCamera(lookingAtCenter: me.coordinate, fromDistance: 2500, pitch: 0, heading: 0)
     }
 
-    private func moveCamera(animated: Bool) {
+    /// Leva a câmera até a posição quadro a quadro, sem usar a animação do MapKit: a animação do MapKit não pode ser
+    /// interrompida (parar com setCamera cancela o arrastar da pessoa) e, enquanto roda, puxa o mapa de volta a cada quadro,
+    /// então o arrastar tremia e não saía do lugar. Este movimento para na hora em que o dedo encosta (stopGlide).
+    private func glide(_ duration: Double, ease: Bool) {
         guard let m = map, hasPos else { return }
-        m.setCamera(cameraNow(), animated: animated)
+        camFrom = m.camera.copy() as? MKMapCamera
+        camTo = cameraNow()
+        camT0 = CACurrentMediaTime(); camDur = duration; camEase = ease
+        if link == nil {
+            let l = CADisplayLink(target: self, selector: #selector(glideStep))
+            l.add(to: .main, forMode: .common)
+            link = l
+        }
+    }
+
+    private func stopGlide() { link?.invalidate(); link = nil }
+
+    @objc private func glideStep() {
+        guard let m = map, !m.isHidden, let a = camFrom, let b = camTo, following, !holding, touching == 0 else { stopGlide(); return }
+        var t = min(1, max(0, (CACurrentMediaTime() - camT0) / camDur))
+        let done = t >= 1
+        if camEase { t = t * t * (3 - 2 * t) }
+        let turn = (b.heading - a.heading + 540).truncatingRemainder(dividingBy: 360) - 180 // gira pelo lado mais curto
+        let ac = a.centerCoordinate, bc = b.centerCoordinate
+        m.camera = MKMapCamera(
+            lookingAtCenter: CLLocationCoordinate2D(latitude: ac.latitude + (bc.latitude - ac.latitude) * t, longitude: ac.longitude + (bc.longitude - ac.longitude) * t),
+            fromDistance: a.centerCoordinateDistance + (b.centerCoordinateDistance - a.centerCoordinateDistance) * t,
+            pitch: a.pitch + (b.pitch - a.pitch) * CGFloat(t),
+            heading: (a.heading + turn * t + 360).truncatingRemainder(dividingBy: 360))
+        if done { stopGlide() }
     }
 
     /// A seta da posição aponta para o rumo mesmo com o mapa solto (girado de outro jeito).
@@ -763,13 +804,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             self.following = true
             if let m = self.map {
                 for a in m.selectedAnnotations { m.deselectAnnotation(a, animated: false) }
-                if self.hasPos {
-                    // uma animação só, curta e contínua; enquanto ela roda, as leituras do GPS não mexem na câmera (era isso que fazia a volta engasgar)
-                    self.settleUntil = Date().addingTimeInterval(0.6)
-                    let cam = self.cameraNow()
-                    UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction],
-                                   animations: { m.camera = cam }, completion: nil)
-                }
+                self.glide(0.45, ease: true) // volta curta e contínua; as leituras seguintes do GPS continuam do ponto em que ela estiver
             }
             call.resolve()
         }
@@ -786,16 +821,15 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         }
     }
 
-    /// Com o dedo no mapa, nenhuma leitura do GPS mexe na câmera, e a animação de seguir que estiver em curso é interrompida:
-    /// sem isso ela brigava com o arrastar e o mapa tremia sem sair do lugar.
+    /// Com o dedo no mapa, nenhuma leitura do GPS mexe na câmera, e o movimento de seguir que estiver em curso para na hora:
+    /// sem isso ele brigava com o arrastar e o mapa tremia sem sair do lugar.
     @objc private func touchDown(_ g: UIGestureRecognizer) {
         switch g.state {
         case .began:
-            holding = true
-            settleUntil = Date.distantPast
-            if following, let m = map { m.setCamera(m.camera, animated: false) }
-        case .ended, .cancelled, .failed:
-            holding = false
+            holds += 1
+            stopGlide()
+        case .ended, .cancelled:
+            holds = max(0, holds - 1)
         default: break
         }
     }
