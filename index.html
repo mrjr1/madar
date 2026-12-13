@@ -321,14 +321,14 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <div class="sign none" id="sign"><div><b id="lim">?</b><small id="limSrc">limite da via</small></div></div>
       <div class="next idle" id="next">
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="12" height="9" rx="2"/><circle cx="10" cy="10.5" r="2.5"/><path d="M16 9l4-2v8l-4-2M10 15v5M7 20h6"/></svg></div>
-        <div><h2 id="nTitle">Nenhum radar à frente</h2><p id="nSub">Toque em Iniciar para ligar os avisos</p></div>
+        <div><h2 id="nTitle">Nenhum radar à frente</h2><p id="nSub">Avisos de radar desligados</p></div>
         <div class="d" id="nDist"></div>
       </div>
     </div>
     <div class="bar" id="bar" hidden><i id="barI"></i></div>
     <div class="cta">
       <div class="eta" id="etaBox" hidden><b id="etaT"></b><small id="etaS"></small></div>
-      <button class="btn" id="go" type="button">Iniciar</button>
+      <button class="btn" id="go" type="button">Ligar avisos de radar</button>
     </div>
   </section>
 </div>
@@ -436,9 +436,9 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="lhead">Como funciona</div>
     <ol class="help">
       <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
-      <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com <b>Iniciar</b> ligado).</li>
+      <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com os avisos de radar ligados).</li>
       <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. A até 300 m de um radar, o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
-      <li><b>Sem rota</b>, com <b>Iniciar</b> ligado, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
+      <li><b>Sem rota</b>, com os avisos de radar ligados, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
       <li>Para testar parado: escolha um destino e, no menu, toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
       <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
       <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
@@ -464,7 +464,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Como usar</h2></header>
   <div class="pbody">
     <ol class="help onlyNative">
-      <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Seta a Seta › Localização › Sempre).</li>
+      <li>Toque em <b>Ligar avisos de radar</b> e permita a localização. Esse botão só liga o GPS e os avisos de radar e de limite, sem destino; para navegar até um lugar, use a busca no topo. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Seta a Seta › Localização › Sempre).</li>
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Seta a Seta usa o GPS.</li>
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
       <li>Para mandar um destino de outro app (WhatsApp, Google Maps, Mapas, Waze, Safari), toque em <b>Compartilhar</b> e escolha <b>Seta a Seta</b>: o app abre já traçando a rota. Outro jeito é <b>copiar</b> o endereço ou o link: ao abrir, o app oferece a rota, e na busca há o botão <b>Colar endereço copiado</b>.</li>
@@ -475,7 +475,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     </ol>
     <ol class="help onlyWeb">
       <li>Abra no Safari, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Assim ele abre em tela cheia.</li>
-      <li>Antes de sair, toque em <b>Iniciar</b> e permita a localização. O toque é o que libera a voz.</li>
+      <li>Antes de sair, toque em <b>Ligar avisos de radar</b> e permita a localização. O toque é o que libera a voz.</li>
       <li><b>Deixe o app aberto e a tela ligada</b> no suporte. O iOS não deixa site nenhum usar o GPS com a tela bloqueada ou com outro app na frente. O app pede para a tela não apagar; se ela apagar, ajuste Ajustes › Tela e Brilho › Bloqueio Automático.</li>
       <li>Para uma voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> ou outra Premium e escolha em Menu › Voz e avisos.</li>
       <li>A voz sai no fone Bluetooth ou no CarPlay/rádio do carro junto com a música. Se não ouvir nada, tire o iPhone do modo silencioso e use <b>Testar voz</b> em Menu › Voz e avisos.</li>
@@ -866,12 +866,12 @@ function stopAll(keepNav){
   if (watchId!=null){ if (NATIVE) BGEO.removeWatcher({ id: watchId }).catch(()=>{}); else navigator.geolocation.clearWatch(watchId); } watchId=null;
   if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
-  $('go').textContent='Iniciar'; $('go').className='btn'; $('simT').textContent='Simular';
+  $('go').textContent='Ligar avisos de radar'; $('go').className='btn'; $('simT').textContent='Simular';
   if (TRIP) podSend(null);
   mapSync();
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
   // painel de volta ao estado parado
-  $('spd').textContent='–'; document.body.classList.remove('over'); $('next').className='next idle'; $('nTitle').textContent='Nenhum radar à frente'; $('nSub').textContent='Toque em Iniciar para ligar os avisos'; $('nDist').textContent='';
+  $('spd').textContent='–'; document.body.classList.remove('over'); $('next').className='next idle'; $('nTitle').textContent='Nenhum radar à frente'; $('nSub').textContent='Avisos de radar desligados'; $('nDist').textContent='';
 }
 $('go').addEventListener('click', ()=>{
   if (watchId!=null || sim){ stopAll(); return; }
@@ -1256,7 +1256,7 @@ function tripDetail(t){
 function renderTrips(){
   const a = loadTrips().slice().reverse(), box = $('tripList'); box.innerHTML = '';
   const tot = a.reduce((x,t)=>x+t.dist,0), mv = a.reduce((x,t)=>x+t.move,0);
-  $('tripSum').textContent = a.length ? `${a.length} ${a.length>1?'viagens':'viagem'} · ${Math.round(tot/1000)} km · ${durTxt(mv)} em movimento` : 'Nenhuma viagem gravada ainda. Toque em Iniciar antes de sair e em Parar ao chegar; com rota, a viagem é guardada sozinha na chegada (viagens com menos de 300 m não são guardadas).';
+  $('tripSum').textContent = a.length ? `${a.length} ${a.length>1?'viagens':'viagem'} · ${Math.round(tot/1000)} km · ${durTxt(mv)} em movimento` : 'Nenhuma viagem gravada ainda. Toque em Ligar avisos de radar antes de sair e em Parar ao chegar; com rota, a viagem é guardada sozinha na chegada (viagens com menos de 300 m não são guardadas).';
   a.forEach(t=>{
     const d = document.createElement('details'); d.className = 'trip'; const sm = document.createElement('summary'), dt = new Date(t.t0);
     sm.textContent = `${dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} ${dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${km1(t.dist)} km · ${t.dest||'Passeio livre'}`;
