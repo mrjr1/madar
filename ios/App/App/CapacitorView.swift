@@ -717,14 +717,8 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             a.subtitle = d >= 1000 ? String(format: "a %.1f km de você", d / 1000).replacingOccurrences(of: ".", with: ",")
                                    : "a \(Int((d / 10).rounded()) * 10) m de você"
         }
-        // o marcador redondo não abre balão: os detalhes aparecem embaixo dele, só enquanto está selecionado
-        if let mv = view as? MKMarkerAnnotationView { mv.titleVisibility = .visible; mv.subtitleVisibility = .visible }
         following = false
         notifyListeners("user", data: ["phase": "end"])
-    }
-
-    public func mapView(_ mapView: MKMapView, didDeselect view: MKAnnotationView) {
-        if let mv = view as? MKMarkerAnnotationView { mv.titleVisibility = .hidden; mv.subtitleVisibility = .hidden }
     }
 
     public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
@@ -816,16 +810,31 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         }
     }
 
+    /// Marcador de radar: disco colorido (vermelho fixo, laranja trecho, roxo semáforo) com aro branco e o limite dentro.
+    /// É uma imagem simples, como a placa de limite: não muda de tamanho ao tocar e abre o mesmo balão.
+    private static func radarImage(_ kind: Int, _ lim: Int) -> UIImage {
+        let s: CGFloat = 32
+        let color = kind == 1 ? UIColor.systemOrange : kind == 2 ? UIColor.systemPurple : UIColor.systemRed
+        return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { _ in
+            let p = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: s - 4, height: s - 4))
+            color.setFill()
+            UIColor.white.setStroke()
+            p.lineWidth = 2
+            p.fill()
+            p.stroke()
+            let t = (lim > 0 ? String(lim) : "!") as NSString
+            let at: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: lim >= 100 ? 11 : 13, weight: .bold), .foregroundColor: UIColor.white]
+            let sz = t.size(withAttributes: at)
+            t.draw(at: CGPoint(x: (s - sz.width) / 2, y: (s - sz.height) / 2), withAttributes: at)
+        }
+    }
+
     public func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
         if let r = annotation as? RadarPin {
-            let id = "radar"
-            let v = (mapView.dequeueReusableAnnotationView(withIdentifier: id) as? MKMarkerAnnotationView) ?? MKMarkerAnnotationView(annotation: r, reuseIdentifier: id)
+            let id = "radar\(r.kind)-\(r.lim)"
+            let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: r, reuseIdentifier: id)
             v.annotation = r
-            v.markerTintColor = r.kind == 1 ? UIColor.systemOrange : r.kind == 2 ? UIColor.systemPurple : UIColor.systemRed
-            v.glyphText = r.lim > 0 ? String(r.lim) : "!"
-            v.glyphImage = nil
-            v.titleVisibility = .hidden
-            v.subtitleVisibility = .hidden
+            v.image = MapPlugin.radarImage(r.kind, r.lim)
             v.canShowCallout = true
             v.displayPriority = .defaultHigh
             return v
