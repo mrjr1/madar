@@ -6,5 +6,9 @@
     "contentInset": "never",
     "backgroundColor": "#15191E",
     "scrollEnabled": true
+  },
+  "android": {
+    "backgroundColor": "#15191E",
+    "useLegacyBridge": true
   }
 }

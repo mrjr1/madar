@@ -9,6 +9,9 @@ mkdirSync('www/data', { recursive: true });
 for (const f of files) cpSync(f, 'www/' + f);
 // runtime JS do Capacitor (registerPlugin etc.): sem ele o app nativo não acha os plugins
 cpSync('node_modules/@capacitor/core/dist/capacitor.js', 'www/capacitor.js');
+// versão Android: camada do mapa (MapLibre GL, código aberto) e a biblioteca dele
+cpSync('android.js', 'www/android.js');
+for (const f of ['maplibre-gl.js', 'maplibre-gl.css']) if (existsSync('node_modules/maplibre-gl/dist/' + f)) cpSync('node_modules/maplibre-gl/dist/' + f, 'www/' + f);
 for (const f of ['trechos-SP.bin.gz', 'trechos-SP.json', 'radares-SP.csv']) if (existsSync('data/' + f)) cpSync('data/' + f, 'www/data/' + f);
 const sha = f => createHash('sha256').update(readFileSync(f)).digest('hex');
 writeFileSync('www/data/bundled.json', JSON.stringify({

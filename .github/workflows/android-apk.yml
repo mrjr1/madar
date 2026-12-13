@@ -1,0 +1,45 @@
+# Conteúdo BOALI · Boali & co — Seta a Seta
+# Gera o APK de testes do Android (debug) a cada envio para o ramo "android".
+name: Android (APK de testes)
+on:
+  push:
+    branches: [android]
+    paths-ignore: ['README.md', 'ios/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Página do app (www) e projeto Android
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+      - name: Compilar o APK
+        working-directory: android
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
+      - name: Resumo do erro
+        if: failure()
+        run: |
+          msg=$(grep -n -E "error:|warning: \[|FAILED|What went wrong|Could not|Exception|> " build.log | tail -n 60 | cut -c1-400 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Falha ao compilar::${msg}"
+      - name: Guardar o APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: seta-a-seta-teste
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

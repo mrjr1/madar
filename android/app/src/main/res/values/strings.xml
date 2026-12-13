@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Conteúdo BOALI · Boali & co — Seta a Seta -->
+<resources>
+    <string name="app_name">Seta a Seta</string>
+    <string name="title_activity_main">Seta a Seta</string>
+    <string name="package_name">app.setaaseta.android</string>
+    <string name="custom_url_scheme">app.setaaseta.android</string>
+    <string name="nav_listener_label">Seta a Seta: setas do Maps e do Waze no Tripper</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Avisos de radar</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_seta</string>
+</resources>

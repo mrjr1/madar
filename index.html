@@ -169,6 +169,10 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .lg.sg{background:#F4F4F2;border:5px solid #D7261E;color:#15191E;font-size:13px}
 .lg.ln{height:8px;border-radius:8px}
 body.native .onlyWeb,body:not(.native) .onlyNative{display:none!important}
+body:not(.android) .onlyAndroid,body.android .notAndroid,body.android #navEnd,body.android #ovBtn{display:none!important}
+.diag{display:flex;gap:12px;align-items:center;background:rgba(255,250,229,.08);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.35;-webkit-user-select:text;user-select:text}
+.diag img{width:56px;height:56px;flex:none;border-radius:10px;background:#2F6FDE;image-rendering:pixelated}
+.diag img:not([src]){display:none}
 /* ---------- Tema Liquid Glass (Conteúdo BOALI · Boali & co) ----------
  * Vidro translúcido no estilo do iOS 26: fundo colorido, painéis que desfocam e saturam o que
  * está atrás (backdrop-filter), borda de luz (reflexo especular) e cantos em cápsula.
@@ -358,7 +362,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <button class="btn alt" type="submit">Buscar</button>
     </form>
   </header>
-  <div class="pbody"><div class="list" id="destRes"></div></div>
+  <div class="pbody"><p class="help onlyAndroid" style="margin:4px 0 10px">Digite o destino e toque em <b>Ir</b>: o app de mapas abre já navegando, e as setas aparecem no Tripper. Os avisos de radar continuam por voz.</p><div class="list" id="destRes"></div></div>
 </section>
 
 <section class="page" id="pgTrips">
@@ -401,8 +405,12 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Depois de arrastar o mapa, voltar para mim
       <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
     <div class="lhead">Rotas</div>
-    <label class="row">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
-    <label class="row">Evitar pedágios <input type="checkbox" id="oToll"></label>
+    <label class="row onlyAndroid">App de navegação
+      <select id="oNavApp"><option value="maps" selected>Google Maps</option><option value="waze">Waze</option></select></label>
+    <label class="row onlyAndroid">Rota do Google Maps para
+      <select id="oNavMode"><option value="moto" selected>Moto</option><option value="car">Carro</option></select></label>
+    <label class="row notAndroid">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
+    <label class="row" id="rowToll">Evitar pedágios <input type="checkbox" id="oToll"></label>
     <label class="row">Evitar rodovias <input type="checkbox" id="oHwy"></label>
   </div></div>
 </section>
@@ -419,12 +427,29 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Modo noite do Tripper
       <select id="oTripNight"><option value="auto" selected>Automático (18h às 6h)</option><option value="day">Sempre dia</option><option value="night">Sempre noite</option></select></label>
     <label class="row">Mostrar radar no Tripper (a 300 m) <input type="checkbox" id="oTripRad" checked></label>
+    <div class="onlyAndroid">
+      <div class="lhead">Setas do Google Maps e do Waze</div>
+      <p class="help" id="navPerm" style="margin:0 0 8px;padding:0">Conferindo a permissão…</p>
+      <button class="btn alt" id="navAccess" type="button">Permitir a leitura das notificações</button>
+      <button class="btn alt" id="navApp" type="button">Abrir as informações do app</button>
+      <button class="btn alt" id="navBatt" type="button">Deixar o app funcionar com a tela apagada</button>
+      <p class="help" style="margin:8px 0 4px;padding:0">Última leitura do app de mapas (para conferir se a seta foi entendida):</p>
+      <div class="diag"><img id="navImg" alt=""><div id="navDiag">Nada lido ainda. Comece uma rota no Google Maps ou no Waze.</div></div>
+    </div>
     <div class="lhead">Teste e pareamento</div>
     <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
     <button class="btn alt" id="tripTest" type="button">Mostrar ícone no Tripper por 8 s</button>
     <button class="btn alt" id="tripForget" type="button">Esquecer pareamento</button>
     <div class="lhead">Como funciona</div>
-    <ol class="help">
+    <ol class="help onlyAndroid">
+      <li>Toque em <b>Permitir a leitura das notificações</b> e ligue o <b>Seta a Seta</b> na lista. Se o Android disser que a configuração é restrita, toque em <b>Abrir as informações do app</b>, depois nos três pontinhos (⋮) e em <b>Permitir configurações restritas</b>, e tente de novo.</li>
+      <li>Ligue <b>Conectar ao Tripper Pod</b> e, em seguida, a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo. Na primeira vez, ele mostra um PIN de 6 dígitos: digite-o no app.</li>
+      <li>Comece uma rota no <b>Google Maps</b> ou no <b>Waze</b> (ou digite o destino em "Para onde vamos?"). O Pod mostra a seta da próxima manobra, a distância até ela e, embaixo, a hora de chegada. A até 300 m de um radar (com <b>Iniciar</b> ligado), o canto vira o aviso de radar e a linha de baixo vira a distância até ele.</li>
+      <li><b>Sem rota</b>, com <b>Iniciar</b> ligado, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele.</li>
+      <li>A seta vem do desenho que o app de mapas põe na notificação. Se o Pod mostrar uma seta diferente da do Maps, veja o quadro <b>Última leitura</b> acima e me avise qual manobra era.</li>
+      <li>Deixe as notificações do Google Maps e do Waze <b>ligadas</b> no Android: é delas que o app lê a rota.</li>
+    </ol>
+    <ol class="help notAndroid">
       <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
       <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com <b>Iniciar</b> ligado).</li>
       <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. A até 300 m de um radar, o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
@@ -453,7 +478,16 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
 <section class="page" id="pgHelp">
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Como usar</h2></header>
   <div class="pbody">
-    <ol class="help onlyNative">
+    <ol class="help onlyAndroid">
+      <li>Toque em <b>Iniciar</b> e permita a localização (precisa) e as notificações. Os avisos de radar e de limite continuam com a tela apagada ou com outro app na frente; uma notificação fixa mostra que o Seta a Seta está usando o GPS.</li>
+      <li>Para navegar, use o <b>Google Maps</b> ou o <b>Waze</b> normalmente, ou toque em <b>Para onde vamos?</b>, digite o destino e toque em <b>Ir</b>. O Seta a Seta lê a notificação de navegação e manda as setas para o Tripper Pod.</li>
+      <li>Em Menu › <b>Tripper Pod</b> ficam o pareamento e a permissão de leitura das notificações.</li>
+      <li>Se os avisos pararem com a tela apagada, toque em <b>Deixar o app funcionar com a tela apagada</b> em Menu › Tripper Pod.</li>
+      <li>O mapa do app mostra a sua posição e os radares em volta (o número é o limite). A rota aparece no app de mapas.</li>
+      <li>Ao chegar, toque em <b>Parar</b>, para economizar bateria. A viagem fica guardada em Menu › <b>Viagens</b>.</li>
+      <li>Voz: o app usa a voz do Android. Para trocar ou baixar outra, Configurações › Acessibilidade › Conversão de texto em voz.</li>
+    </ol>
+    <ol class="help onlyNative notAndroid">
       <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Seta a Seta › Localização › Sempre).</li>
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Seta a Seta usa o GPS.</li>
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
@@ -480,10 +514,10 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div><i class="lg" style="background:#FF9500">70</i><p><b>Radar de trecho</b>Mede a velocidade média entre dois pontos.</p></div>
     <div><i class="lg" style="background:#AF52DE">50</i><p><b>Radar de semáforo</b>Avanço de sinal e, quando tem número, velocidade. Só aparece com "Avisar radar de semáforo" ligado em Voz e avisos.</p></div>
     <div><i class="lg" style="background:#FF3B30">!</i><p><b>Radar sem limite informado</b>A base não traz o limite deste radar.</p></div>
-    <div><i class="lg sg">50</i><p><b>Troca de limite</b>Placa branca com aro vermelho: ponto da rota em que o limite da via passa a ser esse.</p></div>
-    <div><i class="lg ln" style="background:#0A84FF"></i><p><b>Rota</b>Linha azul grossa até o destino.</p></div>
-    <div><i class="lg ln" style="background:linear-gradient(90deg,#F5A623 50%,#D7261E 50%)"></i><p><b>Trânsito</b>Trechos amarelos (lento) e vermelhos (parado) nas ruas vêm do Apple Maps.</p></div>
-    <p class="help">Toque num marcador para ver o tipo, o limite e a distância até ele.</p>
+    <div class="notAndroid"><i class="lg sg">50</i><p><b>Troca de limite</b>Placa branca com aro vermelho: ponto da rota em que o limite da via passa a ser esse.</p></div>
+    <div class="notAndroid"><i class="lg ln" style="background:#0A84FF"></i><p><b>Rota</b>Linha azul grossa até o destino.</p></div>
+    <div class="notAndroid"><i class="lg ln" style="background:linear-gradient(90deg,#F5A623 50%,#D7261E 50%)"></i><p><b>Trânsito</b>Trechos amarelos (lento) e vermelhos (parado) nas ruas vêm do Apple Maps.</p></div>
+    <p class="help notAndroid">Toque num marcador para ver o tipo, o limite e a distância até ele.</p><p class="help onlyAndroid">Mapa: © OpenFreeMap e colaboradores do OpenStreetMap.</p>
   </div></div>
 </section>
 
@@ -497,6 +531,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
 
 <script src="capacitor.js"></script><!-- só existe dentro do app iOS (Capacitor); no navegador fica ausente -->
 <script src="core.js"></script>
+<script src="android.js"></script><!-- mapa da versão Android (MapLibre); só é usado dentro do app Android -->
 <script>
 /* Conteúdo BOALI · Boali & co — Seta a Seta (lógica da página) */
 {
@@ -511,7 +546,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oAuto'];
+const OPT_IDS = ['oNavApp','oNavMode','oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oAuto'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -545,7 +580,12 @@ $('oGlassOp').addEventListener('input', applyTheme); $('oGlassOp').addEventListe
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
 const VOICE = NATIVE ? CAP.registerPlugin('VoiceAlert') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
-const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null, ROUTE = NATIVE ? CAP.registerPlugin('Route') : null, MAPV = NATIVE ? CAP.registerPlugin('MapView') : null;
+/* Android: a rota é do Google Maps ou do Waze. O app lê a notificação de navegação deles (plugin NavNotif) e manda as setas ao Tripper;
+ * o mapa é o MapLibre (android.js). Voz, GPS em segundo plano e Tripper têm os mesmos nomes de plugin do iPhone. */
+const ANDROID = NATIVE && CAP.getPlatform && CAP.getPlatform()==='android';
+const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null, ROUTE = NATIVE && !ANDROID ? CAP.registerPlugin('Route') : null, MAPV = ANDROID ? (window.SetaMap||null) : NATIVE ? CAP.registerPlugin('MapView') : null;
+const NAVN = ANDROID ? CAP.registerPlugin('NavNotif') : null;
+if (ANDROID) document.body.classList.add('android');
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
 async function loadVoices(){
@@ -709,7 +749,7 @@ function onPos(p){
 }
 function onErr(e){
   $('gpsPill').textContent = 'Sem GPS'; $('gpsPill').className='pill warn';
-  showBanner(e.code===1 ? 'Localização negada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari (ou Seta a Seta) › Durante o Uso, com Localização Precisa ligada.' : 'Não consegui ler o GPS: '+e.message);
+  showBanner(e.code===1 && ANDROID ? 'Localização negada. No Android: Configurações › Apps › Seta a Seta › Permissões › Localização › Permitir o tempo todo, com Localização precisa ligada.' : e.code===1 ? 'Localização negada. No iPhone: Ajustes › Privacidade › Serviços de Localização › Safari (ou Seta a Seta) › Durante o Uso, com Localização Precisa ligada.' : 'Não consegui ler o GPS: '+e.message);
 }
 function showBanner(t){ $('banner').textContent=t; $('banner').hidden=!t; }
 
@@ -770,12 +810,13 @@ function tick(){
   } else {
     $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : movState.on && $('oMovel').checked ? 'Trecho com possível radar móvel' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
+  podArgs = [kmh, !!over, n];
   podUpdate(kmh, !!over, n);
 }
 
 /* ---------- Tripper Pod ----------
  * As telas são montadas em core.js (Core.Tripper); o plugin nativo envia e repete a cada 1,5 s. */
-let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0;
+let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0, podArgs = [0, false, null];
 function podSend(bytes){
   const k = bytes ? bytes.join(',') : null;
   if (k === podLast) return; podLast = k;
@@ -784,14 +825,14 @@ function podSend(bytes){
 function podUpdate(kmh, over, n){
   if (!TRIP || !$('oTrip').checked || Date.now() < podTestUntil) return;
   const T = Core.Tripper, hr = new Date().getHours(), nm = $('oTripNight').value, night = nm==='night' || (nm==='auto' && (hr >= 18 || hr < 6)), mode = $('oTripScr').value;
-  if (!fix || (watchId==null && !sim)) return podSend(null);
+  if (!navInfo && (!fix || (watchId==null && !sim))) return podSend(null);
   if (navInfo){ // rota: a seta é a tela principal; o radar entra no canto e na linha de baixo
     const radar = $('oTripRad').checked && n && n.d <= 300 && !navInfo.wait, bot = $('oTripBot').value;
     return podSend(T.nav({ icon: navInfo.icon, dist: navInfo.dist, ring: navInfo.wait || navInfo.done ? 0 : null,
       next: radar ? T.DEPART : navInfo.next, night,
       // linha de baixo: distância até o radar quando há um por perto; senão, o que foi escolhido nos ajustes
       bottom: radar ? n.d : bot==='dist' && navInfo.remain!=null ? navInfo.remain : null,
-      eta: radar || bot==='dist' ? null : bot==='left' ? navInfo.left : navInfo.eta }));
+      eta: radar || (bot==='dist' && navInfo.remain!=null) ? null : bot==='left' ? (navInfo.left || navInfo.eta) : navInfo.eta }));
   }
   if ($('oTripRad').checked && n && n.d <= 300) // radar: distância até ele, aro acendendo, seta pequena de aviso
     return podSend(T.nav({ icon: T.STRAIGHT, dist: n.d, next: T.DEPART, bottom: n.lim || null, night }));
@@ -802,7 +843,7 @@ function podUpdate(kmh, over, n){
 }
 const POD_TXT = { 'desligado':'Desligado.', 'ligando o Bluetooth':'Ligando o Bluetooth…', 'procurando':'Procurando o Tripper. Ligue a chave da moto.',
   'esperando a moto':'Pareado. Esperando a moto ligar (conecta sozinho).', 'conectando':'Conectando ao Tripper…', 'pin':'Digite o PIN que apareceu no Tripper.',
-  'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Seta a Seta › Bluetooth.' };
+  'conectado':'Conectado ao Tripper.', 'Bluetooth desligado': ANDROID ? 'O Bluetooth do celular está desligado.' : 'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth': ANDROID ? 'Sem permissão de Bluetooth: Configurações › Apps › Seta a Seta › Permissões › Dispositivos por perto.' : 'Sem permissão de Bluetooth: Ajustes › Seta a Seta › Bluetooth.' };
 function podShow(st){
   podState = st; const on = $('oTrip').checked, pill = $('tripPill');
   pill.hidden = !on; pill.textContent = st==='conectado' ? 'Conectado' : 'Ligado'; pill.className = 'pill' + (st==='conectado' ? ' ok' : '');
@@ -856,7 +897,9 @@ function stopAll(keepNav){
   if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Iniciar'; $('go').className='btn'; $('simT').textContent='Simular';
+  podArgs = [0, false, null];
   if (TRIP) podSend(null);
+  if (ANDROID) extRefresh(); // o Maps/Waze pode continuar navegando: a seta segue no Tripper
   mapSync();
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
   // painel de volta ao estado parado
@@ -1016,7 +1059,25 @@ async function calcRoute(re){
   }catch(e){ if (navDest === dest) showBanner('Não consegui calcular a rota: '+(e.message||e)+'. Vou tentar de novo em alguns segundos.'); }
   finally{ navBusy = false; }
 }
+/* Android: a manobra vem pronta da notificação do Google Maps/Waze (ext). Aqui ela vira o cartão azul do topo e a tela do Tripper. */
+let ext = null;
+function extTick(){
+  if (!ext || !ext.active){ if (!$('navBox').hidden){ $('navBox').hidden = true; $('etaBox').hidden = true; } return null; }
+  const wait = ext.icon===Core.Tripper.REROUTE, done = ext.icon<=2 && ext.dist<=0;
+  $('navBox').hidden = false; $('navArw').textContent = wait ? '…' : arw(ext.icon);
+  $('navDist').textContent = wait ? 'Recalculando' : done ? 'Chegada' : ext.dist<5 ? 'Agora' : fmtD(ext.dist);
+  $('navTxt').textContent = [ext.text || ext.title, 'pelo '+(ext.app==='Waze' ? 'Waze' : 'Google Maps')].filter(Boolean).join(' · ');
+  const hasEta = !!ext.eta, parts = [];
+  if (ext.remain!=null) parts.push(fmtD(ext.remain)); if (ext.leftMin!=null) parts.push(durTxt(Math.max(60, ext.leftMin*60)));
+  $('etaBox').hidden = !hasEta && !parts.length;
+  $('etaT').textContent = hasEta ? 'Chegada '+String(ext.eta[0]).padStart(2,'0')+':'+String(ext.eta[1]).padStart(2,'0') : 'Em rota';
+  $('etaS').textContent = parts.join(' · ');
+  return { icon: ext.icon, dist: ext.dist, wait, done, next: null, eta: wait ? null : ext.eta || null, remain: ext.remain!=null ? ext.remain : null,
+    left: ext.leftMin!=null ? [Math.min(99, Math.floor(ext.leftMin/60)), ext.leftMin%60] : null };
+}
+function extRefresh(){ navInfo = navTick(); podUpdate(podArgs[0], podArgs[1], podArgs[2]); }
 function navTick(){
+  if (ANDROID) return extTick();
   if (!navDest) return navDone && Date.now()<navDone ? { icon:0x00, dist:0, done:true } : null;
   if (!nav){
     navWait(navBusy ? 'Calculando rota' : 'Aguardando rota');
@@ -1280,6 +1341,70 @@ if (ROUTE){
 // o que muda de tamanho na tela principal: rota ligada (some a busca) e a bolinha do GPS, espelho do estado que fica no menu
 new MutationObserver(()=>{ document.body.classList.toggle('nav', !$('navBox').hidden); hitSync(); }).observe($('navBox'), { attributes:true, attributeFilter:['hidden'] });
 new MutationObserver(()=>{ const c = $('gpsPill').classList; $('gpsDot').className = 'gdot' + (c.contains('ok') ? ' ok' : c.contains('warn') ? ' warn' : ''); }).observe($('gpsPill'), { attributes:true, attributeFilter:['class'] });
+
+/* ---------- Android: rota do Google Maps / Waze ---------- */
+if (ANDROID){
+  const QS = 'radar-sp-destq', ICON_NAME = { 0x09:'seguir em frente', 0x14:'esquerda', 0x15:'direita', 0x16:'fechada à esquerda', 0x17:'fechada à direita', 0x18:'leve à esquerda', 0x19:'leve à direita',
+    0x3D:'retorno', 0x27:'manter à direita', 0x28:'manter à esquerda', 0x2D:'saída à direita', 0x2E:'saída à esquerda', 0x05:'bifurcação à direita', 0x06:'bifurcação à esquerda',
+    0x00:'chegada', 0x01:'chegada à esquerda', 0x02:'chegada à direita', 0x1C:'recalculando', 0x31:'rotatória', 0x3E:'balsa' };
+  const iconName = ic => ic>=0x32 && ic<=0x3A ? 'rotatória, saída '+(ic-0x31) : (ICON_NAME[ic] || 'código '+ic.toString(16));
+  const qs = () => { try{ return JSON.parse(localStorage.getItem(QS)||'[]'); }catch(e){ return []; } };
+  let lastImg = null;
+  // quadro de conferência: o que veio na notificação e como foi entendido
+  function diag(e){
+    if (!e || !e.at) return;
+    if (e.img) lastImg = e.img;
+    if (!e.title && !e.text) return; // fim de rota: mantém a última leitura na tela
+    if (lastImg) $('navImg').src = 'data:image/png;base64,'+lastImg;
+    const how = e.how==='texto' ? 'pelo texto' : e.how==='seta' ? 'pelo desenho da seta' : 'sem pista: seguiu em frente';
+    $('navDiag').textContent = `${e.app||''}: "${e.title||''}" · "${e.text||''}"${e.sub ? ' · "'+e.sub+'"' : ''} → ` + (e.active ? `${iconName(e.icon)} em ${fmtD(e.dist)} (${how})` : 'sem manobra agora');
+  }
+  async function navStatus(){
+    try{
+      const st = await NAVN.status();
+      $('navPerm').textContent = !st.granted ? 'Leitura das notificações desligada: sem ela, as setas do Maps e do Waze não chegam ao Tripper.'
+        : st.listening ? 'Leitura das notificações ligada.' : 'Leitura das notificações permitida; o Android ainda está ligando o leitor (se não ligar em 1 minuto, desligue e ligue a permissão).';
+      $('navAccess').textContent = st.granted ? 'Rever a leitura das notificações' : 'Permitir a leitura das notificações';
+      $('navBatt').hidden = !!st.battery;
+      if (st.last && st.last.at && (!ext || st.last.at >= ext.at)){ diag(st.last); if (st.last.active || (ext && ext.active)){ ext = st.last; extRefresh(); } }
+      return st;
+    }catch(e){ return null; }
+  }
+  NAVN.addListener('nav', e=>{
+    ext = e; if (TRIP) TRIP.beat().catch(()=>{}); // avisa o lado nativo que a página está cuidando da tela do Pod
+    extRefresh(); diag(e);
+  });
+  $('navAccess').addEventListener('click', ()=>NAVN.openAccess().catch(e=>showBanner(e.message||String(e))));
+  $('navApp').addEventListener('click', ()=>NAVN.appSettings().catch(()=>{}));
+  $('navBatt').addEventListener('click', ()=>NAVN.battery().catch(()=>NAVN.appSettings().catch(()=>{})));
+  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) navStatus(); });
+  navStatus().then(st=>{ if (st && !st.granted){ showBanner('Para as setas do Google Maps e do Waze aparecerem no Tripper, permita a leitura das notificações em Menu › Tripper Pod.'); setTimeout(()=>showBanner(''), 15000); } });
+
+  // destino: abre o app de mapas já navegando
+  function launch(q){
+    q = (q||'').trim(); if (!q) return;
+    try{ const a = qs().filter(x=>x.toLowerCase()!==q.toLowerCase()); a.unshift(q); localStorage.setItem(QS, JSON.stringify(a.slice(0,12))); }catch(e){}
+    $('destQ').value = ''; uiClose();
+    const open = () => NAVN.launch({ query:q, app:$('oNavApp').value, mode:$('oNavMode').value, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked }).catch(e=>showBanner(e.message||String(e)));
+    if (watchId!=null || sim) return open();
+    // liga os avisos de radar antes de sair do app; se o Android perguntar da localização, espera a resposta
+    startGps(); let n = 0;
+    const t = setInterval(()=>{ if (++n>120){ clearInterval(t); return; } if (n>=3 && !document.hidden && document.hasFocus()){ clearInterval(t); open(); } }, 500);
+  }
+  function showQs(){
+    const box = $('destRes'), a = qs(); box.innerHTML = '';
+    if (!a.length){ const p = document.createElement('small'); p.textContent = 'Seus últimos destinos aparecem aqui.'; box.append(p); return; }
+    const h = document.createElement('div'); h.className = 'lhead'; h.textContent = 'Recentes'; box.append(h);
+    a.forEach(q=>{ const row = document.createElement('div'); row.className = 'irow'; const b = document.createElement('button'); b.type = 'button'; b.className = 'item';
+      const n = document.createElement('b'); n.textContent = q; b.append(n); b.addEventListener('click', ()=>launch(q)); row.append(b); box.append(row); });
+  }
+  $('destForm').querySelector('button[type=submit]').textContent = 'Ir';
+  $('destForm').addEventListener('submit', e=>{ e.preventDefault(); $('destQ').blur(); launch($('destQ').value); });
+  $('searchTxt').textContent = 'Para onde vamos?';
+  $('searchBtn').addEventListener('click', ()=>{ openPage('pgSearch'); showQs(); $('destQ').focus(); });
+  const navAppUi = () => { const w = $('oNavApp').value==='waze'; $('oNavMode').closest('.row').hidden = w; $('rowToll').hidden = w; $('oHwy').closest('.row').hidden = w; };
+  $('oNavApp').addEventListener('change', navAppUi); navAppUi();
+}
 
 if (MAPV) mapSync();
 else if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
