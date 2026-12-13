@@ -26,6 +26,7 @@ class RadarBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TripperPlugin())
         bridge?.registerPluginInstance(RoutePlugin())
         bridge?.registerPluginInstance(MapPlugin())
+        bridge?.registerPluginInstance(InboxPlugin())
     }
 }
 
@@ -473,6 +474,101 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 call.resolve(["distance": r.distance, "time": r.expectedTravelTime, "name": r.name, "steps": steps])
             }
+        }
+    }
+}
+
+// MARK: - Destino vindo de outro app
+
+/// Recebe destinos de fora: o "Compartilhar → Seta a Seta" (a extensão abre setaaseta://ir?…) e o endereço copiado.
+/// A página decide o que fazer com o texto ou link (core.js › sharedPlace); aqui só entra e sai dado.
+@objc(InboxPlugin)
+public class InboxPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "InboxPlugin"
+    public let jsName = "Inbox"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resolve", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "paste", returnType: CAPPluginReturnPromise)
+    ]
+    /// O que chegou e a página ainda não buscou (o link pode chegar antes de a página carregar).
+    private static var queue: [[String: String]] = []
+    private static weak var shared: InboxPlugin?
+    private static let seenKey = "inboxClipSeen"
+
+    /// Chamado pelo App.swift para todo link que abre o app. Devolve false se o link não for nosso.
+    static func receive(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "setaaseta" else { return false }
+        var item: [String: String] = [:]
+        for q in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            if let v = q.value, !v.isEmpty { item[q.name] = v }
+        }
+        if !item.isEmpty {
+            queue.append(item)
+            shared?.notifyListeners("open", data: [:])
+        }
+        return true
+    }
+
+    override public func load() {
+        InboxPlugin.shared = self
+        NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc func take(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let items = InboxPlugin.queue
+            InboxPlugin.queue = []
+            call.resolve(["items": items])
+        }
+    }
+
+    /// Segue um link curto (maps.app.goo.gl, maps.apple/p/…) e devolve o endereço final, que traz o lugar.
+    @objc func resolve(_ call: CAPPluginCall) {
+        guard var comp = URLComponents(string: call.getString("url") ?? ""), comp.scheme == "http" || comp.scheme == "https" else {
+            call.reject("Link inválido"); return
+        }
+        comp.scheme = "https"
+        guard let url = comp.url else { call.reject("Link inválido"); return }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.httpMethod = "GET"
+        URLSession.shared.dataTask(with: req) { _, resp, err in
+            guard let fin = resp?.url else { call.reject(err?.localizedDescription ?? "Sem resposta"); return }
+            call.resolve(["url": fin.absoluteString])
+        }.resume()
+    }
+
+    @objc private func becameActive() { checkClip(nil) }
+
+    /// Há um endereço ou link copiado que ainda não foi oferecido? Só olha o tipo do conteúdo,
+    /// sem ler o texto, para o iOS não mostrar o pedido de "Colar" antes de a pessoa querer.
+    @objc func clip(_ call: CAPPluginCall) { checkClip(call) }
+
+    private func checkClip(_ call: CAPPluginCall?) {
+        DispatchQueue.main.async {
+            let pb = UIPasteboard.general, n = pb.changeCount
+            guard pb.hasStrings || pb.hasURLs else { call?.resolve(["kind": "", "has": false]); return }
+            if call == nil && UserDefaults.standard.integer(forKey: InboxPlugin.seenKey) == n { return }
+            pb.detectPatterns(for: [\.postalAddresses, \.links]) { result in
+                var kind = ""
+                if case .success(let found) = result {
+                    kind = found.contains(\.postalAddresses) ? "address" : found.contains(\.links) ? "link" : ""
+                }
+                DispatchQueue.main.async {
+                    if let call = call { call.resolve(["kind": kind, "has": true]); return }
+                    UserDefaults.standard.set(n, forKey: InboxPlugin.seenKey)
+                    if !kind.isEmpty { self.notifyListeners("clip", data: ["kind": kind], retainUntilConsumed: true) }
+                }
+            }
+        }
+    }
+
+    /// Lê o texto copiado. É aqui que o iOS pergunta "Permitir Colar" (a não ser que esteja liberado nos Ajustes).
+    @objc func paste(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let pb = UIPasteboard.general
+            call.resolve(["text": pb.string ?? pb.url?.absoluteString ?? ""])
         }
     }
 }

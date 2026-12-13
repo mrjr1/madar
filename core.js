@@ -496,6 +496,72 @@
     return { along: along, off: best.d, k: k, distTo: Math.max(0, nav.man[k].at - along), remain: Math.max(0, nav.total - along) };
   }
 
-  var api = { navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  /* ---------- destino vindo de outro app ----------
+   * Entende o que chega pelo Compartilhar, por um link ou pelo texto copiado: links do Mapas (Apple), Google Maps e Waze,
+   * "lat,lng" e endereço em texto. Devolve { lat, lng, name, address } quando já há coordenadas,
+   * { query, tries, near } quando é preciso buscar, { resolve, alt } para link curto (o app segue o link e chama de novo) ou null. */
+  var URL_RE = /\b(?:https?|geo|maps|comgooglemaps|waze):[^\s<>"]+/gi;
+  function sharedLL(a, b) { a = parseFloat(a); b = parseFloat(b); return isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && (a !== 0 || b !== 0) ? { lat: a, lng: b } : null; }
+  function sharedPair(s) { var m = /^\s*(?:loc:)?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)\s*(?:\(.*\))?\s*$/.exec(s || ''); return m ? sharedLL(m[1], m[2]) : null; }
+  function sharedDec(s) { try { return decodeURIComponent(String(s).replace(/\+/g, ' ')); } catch (e) { return String(s); } }
+  function sharedQs(s) { var o = {}; String(s || '').replace(/^[?#]/, '').split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); o[sharedDec(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? '' : sharedDec(kv.slice(i + 1)); }); return o; }
+  function sharedClean(s) { return String(s || '').replace(/\s*[\r\n]+\s*/g, ', ').replace(/\s+/g, ' ').replace(/(,\s*)+/g, ', ').replace(/^[,\s]+|[,\s]+$/g, '').slice(0, 200); }
+  function sharedQuery(q, extra) {
+    q = sharedClean(q); if (q.length < 3) return null;
+    var parts = q.split(', '), tries = [q], o = extra || {};
+    if (parts.length >= 3 && !/^(r|rua|av|avenida|al|alameda|rod|rodovia|estr|estrada|tv|travessa|pça|praça|largo|via|viela)\b/i.test(parts[0]) && !/\d/.test(parts[0])) tries.push(parts.slice(1).join(', ')); // "Nome do lugar, rua, cidade": sem o nome, se com ele não achar
+    o.query = q; o.tries = tries; return o;
+  }
+  function sharedUrl(url) {
+    var m = /^([a-z][a-z0-9+.-]*):(?:\/\/)?([^\/?#]*)([^?#]*)(\?[^#]*)?/i.exec(url); if (!m) return null;
+    var scheme = m[1].toLowerCase(), host = m[2].toLowerCase().replace(/^www\./, ''), path = m[3] || '', q = sharedQs(m[4] || ''), p, t, name, v, i;
+    if (scheme === 'geo') { p = sharedPair(q.q) || sharedPair(host); t = /\((.*)\)\s*$/.exec(q.q || ''); return p ? { lat: p.lat, lng: p.lng, name: t ? t[1] : '' } : q.q ? sharedQuery(q.q) : null; }
+    var google = scheme === 'comgooglemaps' || /(^|\.)google\.[a-z.]+$/.test(host), apple = scheme === 'maps' || host === 'maps.apple.com', waze = scheme === 'waze' || /(^|\.)waze\.com$/.test(host);
+    if (/^https?$/.test(scheme) && (/(^|\.)goo\.gl$/.test(host) || host === 'g.co' || host === 'maps.apple' || (waze && /^\/ul\/h/.test(path)))) return { resolve: url };
+    if (apple) {
+      if (q.daddr) { p = sharedPair(q.daddr); return p ? { lat: p.lat, lng: p.lng, name: '' } : sharedQuery(q.daddr); }
+      p = sharedPair(q.coordinate) || sharedPair(q.ll); name = q.name || (sharedPair(q.q) ? '' : q.q) || '';
+      if (p) return { lat: p.lat, lng: p.lng, name: name, address: q.address || '' };
+      p = sharedPair(q.q); if (p) return { lat: p.lat, lng: p.lng, name: '' };
+      if (q.address) return sharedQuery(q.address, { name: name });
+      if (q.q) return sharedQuery(q.q, sharedPair(q.sll) ? { near: sharedPair(q.sll) } : null);
+      return null;
+    }
+    if (waze) {
+      p = sharedPair(q.ll); if (!p && (t = /ll\.(-?\d+\.\d+),(-?\d+\.\d+)/.exec(q.to || ''))) p = sharedLL(t[1], t[2]);
+      return p ? { lat: p.lat, lng: p.lng, name: sharedPair(q.q) ? '' : q.q || '' } : q.q ? sharedQuery(q.q) : null;
+    }
+    if (google) {
+      t = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(url); p = t && sharedLL(t[1], t[2]);
+      t = /\/maps\/(?:place|search)\/([^\/@?]+)/.exec(path); name = t ? sharedDec(t[1]) : '';
+      if (!name && (t = /\/maps\/dir\/(.+)/.exec(path))) { v = t[1].split('/').filter(function (x) { return x && x.charAt(0) !== '@' && x.indexOf('data=') !== 0; }); name = v.length ? sharedDec(v[v.length - 1]) : ''; }
+      if (p) return { lat: p.lat, lng: p.lng, name: sharedPair(name) ? '' : name };
+      var keys = ['destination', 'daddr', 'q', 'query'];
+      for (i = 0; i < keys.length; i++) if ((v = q[keys[i]])) { p = sharedPair(v); return p ? { lat: p.lat, lng: p.lng, name: '' } : sharedQuery(v); }
+      p = sharedPair(name); if (p) return { lat: p.lat, lng: p.lng, name: '' };
+      t = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(path); p = (t && sharedLL(t[1], t[2])) || sharedPair(q.ll) || sharedPair(q.center);
+      if (name) return sharedQuery(name, p ? { near: p } : null);
+      return p ? { lat: p.lat, lng: p.lng, name: '' } : null;
+    }
+    return null;
+  }
+  function sharedPlace(inp) {
+    inp = inp || {};
+    var text = String(inp.text || ''), urls = [], name = sharedClean(inp.name), address = sharedClean(inp.address), r = null, i, p;
+    if (inp.url) urls.push(String(inp.url));
+    (text.match(URL_RE) || []).forEach(function (u) { u = u.replace(u.indexOf('(') < 0 ? /[).,;]+$/ : /[.,;]+$/, ''); if (urls.indexOf(u) < 0) urls.push(u); });
+    var plain = sharedClean(text.replace(URL_RE, ' ')), first = sharedClean(text.replace(URL_RE, ' ').split(/[\r\n]/)[0]).replace(/\s*:$/, '');
+    var alt = address || plain || name; // o que buscar se o link não disser onde é
+    p = sharedPair(inp.ll); if (p) return { lat: p.lat, lng: p.lng, name: name || first || 'Local compartilhado', address: address };
+    for (i = 0; i < urls.length && !r; i++) r = sharedUrl(urls[i]);
+    if (!r) { p = sharedPair(plain); r = p ? { lat: p.lat, lng: p.lng, name: '' } : sharedQuery(alt); }
+    if (!r) return null;
+    if (r.resolve) { r.alt = sharedPair(alt) ? '' : alt; return r; }
+    if (r.lat != null) { r.name = r.name || name || (sharedPair(first) ? '' : first) || 'Local compartilhado'; r.address = r.address || address; }
+    return r;
+  }
+
+
+  var api = { sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

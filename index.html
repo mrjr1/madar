@@ -91,6 +91,11 @@ body.over .sign{animation:pulse 1s infinite alternate}
 .btn{min-height:52px;border:0;border-radius:16px;background:var(--red);color:var(--paper);font-weight:700;font-size:17px;cursor:pointer;padding:0 18px}
 .btn.alt{background:rgba(255,250,229,.14);font-size:15px}
 .btn.stop{background:var(--blue)}
+.clip{display:flex;align-items:center;gap:8px}
+.clip>span{flex:1}
+.clip .btn{min-height:40px;border-radius:12px;font-size:14px;padding:0 12px;white-space:nowrap}
+.clip[hidden]{display:none}
+#pasteBtn{margin-bottom:6px}
 #go{flex:1}
 .eta:not([hidden])+#go{flex:none;padding:0 28px}
 .btn:focus-visible,.rb:focus-visible,.mi:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
@@ -300,6 +305,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   </div>
   <div class="chips ui onlyNative" id="favChips" data-edge="top"></div>
   <div class="banner ui" id="banner" hidden></div>
+  <div class="banner ui clip" id="clipBox" data-edge="top" hidden><span id="clipTxt"></span><button class="btn" id="clipGo" type="button">Ir</button><button class="btn alt" id="clipNo" type="button">Agora não</button></div>
 
   <div class="mid">
     <div class="fabs">
@@ -358,7 +364,10 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <button class="btn alt" type="submit">Buscar</button>
     </form>
   </header>
-  <div class="pbody"><div class="list" id="destRes"></div></div>
+  <div class="pbody">
+    <button class="item onlyNative" id="pasteBtn" type="button"><b>Colar endereço copiado</b><small>Endereço, coordenadas ou link do Google Maps, do Mapas ou do Waze</small></button>
+    <div class="list" id="destRes"></div>
+  </div>
 </section>
 
 <section class="page" id="pgTrips">
@@ -402,6 +411,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
     <div class="lhead">Rotas</div>
     <label class="row">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
+    <label class="row">Ao abrir o app, oferecer rota para o endereço copiado <input type="checkbox" id="oClip" checked></label>
     <label class="row">Evitar pedágios <input type="checkbox" id="oToll"></label>
     <label class="row">Evitar rodovias <input type="checkbox" id="oHwy"></label>
   </div></div>
@@ -457,6 +467,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <li>Toque em <b>Iniciar</b> e permita a localização. Para avisar com a tela bloqueada, escolha <b>Permitir Sempre</b> (ou depois em Ajustes › Seta a Seta › Localização › Sempre).</li>
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Seta a Seta usa o GPS.</li>
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
+      <li>Para mandar um destino de outro app (WhatsApp, Google Maps, Mapas, Waze, Safari), toque em <b>Compartilhar</b> e escolha <b>Seta a Seta</b>: o app abre já traçando a rota. Outro jeito é <b>copiar</b> o endereço ou o link: ao abrir, o app oferece a rota, e na busca há o botão <b>Colar endereço copiado</b>.</li>
       <li>O mapa mostra a rota em azul, os radares (o número é o limite) e as placas onde o limite da via muda. <b>Arraste o mapa</b> para olhar o caminho à frente e toque num radar para ver os detalhes. O mapa volta sozinho para a sua posição depois de alguns segundos (o tempo fica em Menu › Mapa e rotas) ou no botão <b>Recentralizar</b>. O botão de rota, à direita, mostra o caminho inteiro.</li>
       <li>A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
       <li>Com rota, o app <b>encerra sozinho</b> ao chegar ao destino: avisa a chegada, desliga o GPS e guarda a viagem em Menu › <b>Viagens</b> (dá para desligar isso em Menu › Mapa e rotas). Sem rota, toque em <b>Parar</b> ao chegar, para economizar bateria; cada trecho entre Iniciar e Parar também fica gravado.</li>
@@ -511,7 +522,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oAuto'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oAuto','oClip'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -1109,6 +1120,54 @@ if (ROUTE){
   });
   $('destQ').addEventListener('focus', ()=>{ if (!$('destQ').value && !$('destRes').childElementCount) showHome(); });
   renderFavs();
+}
+
+/* ---------- destino vindo de outro app ----------
+ * Chega de dois jeitos: pelo Compartilhar do iOS (a extensão abre setaaseta://ir?… e o InboxPlugin guarda o que veio)
+ * e pelo texto copiado (o app só olha o tipo do conteúdo; o texto é lido quando a pessoa toca em Ir ou em Colar,
+ * porque é aí que o iOS pede a permissão de colar). Core.sharedPlace entende links e textos. */
+const INBOX = NATIVE ? CAP.registerPlugin('Inbox') : null;
+let sharedBusy = false;
+function sharedNote(t, ms){ showBanner(t); hitSync(); if (ms) setTimeout(()=>{ if ($('banner').textContent===t){ showBanner(''); hitSync(); } }, ms); }
+async function openShared(inp){
+  if (sharedBusy) return; sharedBusy = true;
+  try{
+    let r = Core.sharedPlace(inp);
+    if (r && r.resolve){ // link curto: segue até o endereço completo
+      sharedNote('Abrindo o local compartilhado…');
+      let r2 = null;
+      try{ const fin = (await INBOX.resolve({ url:r.resolve })).url; if (fin && fin!==r.resolve) r2 = Core.sharedPlace({ url:fin, name:inp.name, address:inp.address }); }catch(e){}
+      r = r2 && !r2.resolve ? r2 : r.alt ? Core.sharedPlace({ text:r.alt }) : null;
+    }
+    if (!r){ sharedNote('Não achei um endereço no que foi enviado.', 7000); return; }
+    if (r.lat!=null){ sharedNote(''); goTo(r); return; }
+    sharedNote('Buscando "'+r.query+'"…');
+    const o = r.near || lastKnown(); let res = [];
+    for (const q of r.tries){ try{ res = (await ROUTE.search({ query:q, lat:o.lat, lng:o.lng })).results || []; }catch(e){ res = []; } if (res.length) break; }
+    sharedNote('');
+    if (res.length===1) goTo(res[0]);
+    else if (!res.length && r.near) goTo({ name:r.query, address:'', lat:r.near.lat, lng:r.near.lng });
+    else { openPage('pgSearch'); $('destQ').value = r.query; showList(res, 'Nada encontrado para "'+r.query+'". Ajuste o texto e toque em Buscar.'); } // mais de um lugar: a pessoa escolhe
+  } finally { sharedBusy = false; }
+}
+if (INBOX && ROUTE){
+  const takeInbox = async () => { try{ const r = await INBOX.take(); for (const it of r.items||[]) await openShared(it); }catch(e){} };
+  INBOX.addListener('open', takeInbox); takeInbox();
+  let clipT = 0;
+  const clipHide = () => { clearTimeout(clipT); $('clipBox').hidden = true; hitSync(); };
+  INBOX.addListener('clip', e=>{
+    if (!$('oClip').checked || !$('navBox').hidden || document.querySelector('.page.open,.drawer.open')) return;
+    $('clipTxt').textContent = e.kind==='address' ? 'Há um endereço copiado. Traçar a rota até lá?' : 'Há um link copiado. Se for de um lugar, traço a rota até lá.';
+    $('clipBox').hidden = false; hitSync(); clearTimeout(clipT); clipT = setTimeout(clipHide, 15000);
+  });
+  const pasteGo = async () => {
+    clipHide(); let t = '';
+    try{ t = ((await INBOX.paste()).text || '').trim(); }catch(e){}
+    if (!t){ sharedNote('Nada para colar: copie um endereço ou um link e permita o Colar.', 7000); return; }
+    openShared({ text:t });
+  };
+  $('clipGo').addEventListener('click', pasteGo); $('clipNo').addEventListener('click', clipHide);
+  $('pasteBtn').addEventListener('click', ()=>{ uiClose(); pasteGo(); });
 }
 
 /* ---------- viagens ----------
