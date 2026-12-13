@@ -522,6 +522,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
     private var line: MKPolyline?
     private var following = true
     private var touching = 0
+    private var holding = false
     private var hasPos = false
     private var heading = 0.0
     private var speed = 0.0
@@ -546,6 +547,13 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                     UIRotationGestureRecognizer(target: self, action: #selector(self.userGesture(_:)))
                 ]
                 for g in gs { g.delegate = self; g.cancelsTouchesInView = false; m.addGestureRecognizer(g) }
+                // dedo encostou no mapa: a câmera para de seguir na hora (o arrastar só é reconhecido uns pontos depois)
+                let down = UILongPressGestureRecognizer(target: self, action: #selector(self.touchDown(_:)))
+                down.minimumPressDuration = 0
+                down.allowableMovement = .greatestFiniteMagnitude
+                down.delegate = self
+                down.cancelsTouchesInView = false
+                m.addGestureRecognizer(down)
                 // a página fica transparente para o mapa aparecer por trás dela
                 wv.isOpaque = false
                 wv.scrollView.isOpaque = false
@@ -582,7 +590,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 let mg = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
                 if m.layoutMargins != mg {
                     m.layoutMargins = mg
-                    if self.following && self.hasPos && Date() >= self.settleUntil { self.moveCamera(animated: false) }
+                    if self.following && self.hasPos && !self.holding && Date() >= self.settleUntil { self.moveCamera(animated: false) }
                 }
             }
             call.resolve()
@@ -629,7 +637,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             self.me.coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lng)
             self.heading = heading; self.speed = speed; self.puck = puck; self.hasPos = true
             if puck && !self.meAdded { m.addAnnotation(self.me); self.meAdded = true }
-            if self.following && self.touching == 0 && Date() >= self.settleUntil { self.moveCamera(animated: true) }
+            if self.following && self.touching == 0 && !self.holding && Date() >= self.settleUntil { self.moveCamera(animated: true) }
             self.rotateMe()
             call.resolve()
         }
@@ -679,6 +687,20 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 m.setVisibleMapRect(l.boundingMapRect, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: 40, right: 40), animated: true)
             }
             call.resolve()
+        }
+    }
+
+    /// Com o dedo no mapa, nenhuma leitura do GPS mexe na câmera, e a animação de seguir que estiver em curso é interrompida:
+    /// sem isso ela brigava com o arrastar e o mapa tremia sem sair do lugar.
+    @objc private func touchDown(_ g: UIGestureRecognizer) {
+        switch g.state {
+        case .began:
+            holding = true
+            settleUntil = Date.distantPast
+            if following, let m = map { m.setCamera(m.camera, animated: false) }
+        case .ended, .cancelled, .failed:
+            holding = false
+        default: break
         }
     }
 
