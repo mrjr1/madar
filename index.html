@@ -265,6 +265,11 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     mc.content={verde:'#0F2D22',vinho:'#2B0D0D'}[c]||'#141414'; } }catch(e){}</script>
 </head>
 <body>
+<!-- Conteúdo BOALI · Boali & co — tela de abertura: a mesma imagem do LaunchScreen do iOS, mantida por um instante para dar tempo de ver -->
+<div id="splash" aria-hidden="true" style="position:fixed;inset:0;z-index:100;background:#141414 url(splash.jpg) center/cover no-repeat;transition:opacity .45s"></div>
+<script>(function(){ var t0=Date.now(), s=document.getElementById('splash');
+  function out(){ setTimeout(function(){ s.style.opacity=0; setTimeout(function(){ s.remove(); }, 500); }, Math.max(0, 1600-(Date.now()-t0))); }
+  if (document.readyState==='complete') out(); else addEventListener('load', out); setTimeout(out, 4000); })();</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>

@@ -3,7 +3,7 @@
 // junto com uma cópia da base (radares + trechos) para o app funcionar sem internet desde o 1º uso.
 import { cpSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-const files = ['index.html', 'core.js', 'worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const files = ['index.html', 'core.js', 'worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'splash.jpg'];
 rmSync('www', { recursive: true, force: true });
 mkdirSync('www/data', { recursive: true });
 for (const f of files) cpSync(f, 'www/' + f);
