@@ -186,7 +186,7 @@ final class PodLink {
     }
 
     // ---------- conexão ----------
-    private boolean hasPerms() {
+    boolean hasPerms() {
         if (Build.VERSION.SDK_INT >= 31)
             return ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
                 && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;

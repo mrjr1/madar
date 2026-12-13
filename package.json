@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/copy-web.mjs",
     "sync": "node scripts/copy-web.mjs && npx cap sync ios",
-    "ios": "node scripts/copy-web.mjs && npx cap sync ios && npx cap open ios"
+    "ios": "node scripts/copy-web.mjs && npx cap sync ios && npx cap open ios",
+    "android": "node scripts/copy-web.mjs && npx cap sync android"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "2.0.0",

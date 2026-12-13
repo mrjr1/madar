@@ -60,7 +60,7 @@ public class NavListener extends NotificationListenerService {
         NavHub.listening = true;
         // app encerrado e o Android religou o leitor: retoma a conexão com o Pod que estava ligada
         PodLink link = PodLink.get(this);
-        if (link.wantedOn() && "desligado".equals(link.state())) { link.start(); PodService.start(this); }
+        if (link.wantedOn() && "desligado".equals(link.state())) { link.start(); if (link.hasPerms()) PodService.start(this); }
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active != null) for (StatusBarNotification s : active) onNotificationPosted(s);

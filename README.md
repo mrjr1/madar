@@ -49,3 +49,29 @@ Precisa de: um Mac com **Xcode** (App Store) e **Node.js 24** ou mais novo (`bre
 **Limites do Apple ID grátis:** a instalação vale **7 dias**. Depois disso o app não abre até você ligar o iPhone no Mac e clicar ▶ de novo (os ajustes ficam salvos). No máximo 3 apps instalados assim ao mesmo tempo. Com a conta paga (US$ 99/ano) a instalação vale 1 ano e dá para usar o TestFlight.
 
 Para atualizar o app depois de mudanças no repositório: `git pull && npm install && npm run ios` e ▶ no Xcode.
+
+## App Android (setas do Google Maps e do Waze no Tripper Pod)
+
+No Android o app não calcula rota: você navega pelo **Google Maps** ou pelo **Waze**, e o Seta a Seta lê a notificação de navegação deles (recurso oficial do Android, "Acesso a notificações") e manda seta, distância e hora de chegada para o Tripper Pod. Não usa chave nem API paga. Os avisos de radar e de limite por voz continuam iguais aos do iPhone.
+
+### Instalar o APK de testes
+
+1. No celular Android, baixe o APK: `https://github.com/mrjr1/madar/releases/download/android-teste/seta-a-seta-teste.apk`.
+2. Abra o arquivo baixado e permita "instalar apps desconhecidos" para o navegador quando o Android pedir.
+3. Abra o Seta a Seta, toque em **Iniciar** e permita a **localização** (precisa) e as **notificações**.
+4. Menu › **Tripper Pod** › **Permitir a leitura das notificações** e ligue o Seta a Seta na lista.
+   - Se o Android disser que é uma "configuração restrita" (acontece com apps instalados por fora da loja, no Android 13 ou mais novo): toque em **Abrir as informações do app**, depois nos três pontinhos (⋮) no canto e em **Permitir configurações restritas**; volte e ligue a leitura.
+5. Ainda em Tripper Pod, ligue **Conectar ao Tripper Pod**, permita **Dispositivos por perto** (Bluetooth) e ligue a chave da moto. Na primeira vez, digite o PIN de 6 dígitos que aparece no Pod.
+6. Comece uma rota no Google Maps ou no Waze (ou toque em "Para onde vamos?" no app, digite o destino e toque em **Ir**).
+7. Se os avisos pararem com a tela apagada, toque em **Deixar o app funcionar com a tela apagada** (Menu › Tripper Pod).
+
+Cada versão de testes instala por cima da anterior (a chave de assinatura de testes fica em `android/app/teste.keystore`).
+
+### Como é feito
+
+- `android/`: projeto Capacitor. A página (`index.html`, `core.js`) é a mesma do iPhone; `android.js` é o mapa (MapLibre GL + OpenFreeMap).
+- `NavListener` + `NavParser`: leem a notificação do Maps/Waze. O sentido da manobra sai do texto quando ele diz ("vire à direita") e, quando só vem o nome da rua, do desenho da seta. Em Menu › Tripper Pod, o quadro **Última leitura** mostra o que foi lido e como foi entendido.
+- `PodLink` + `PodService`: conexão Bluetooth com o Pod (mesmo protocolo do iPhone), mantida em segundo plano. Se a página estiver parada, a tela de navegação do Pod é montada no lado nativo.
+- `VoiceAlertPlugin`: voz pelo sintetizador do Android, abaixando a música enquanto fala.
+- O workflow `.github/workflows/android-apk.yml` compila o APK a cada envio para o ramo `android` e publica em `releases/tag/android-teste`.
+- Para compilar no computador: Node 24, JDK 21 e Android SDK; `npm ci && npm run android && cd android && ./gradlew assembleDebug`.

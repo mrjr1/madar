@@ -62,7 +62,7 @@ public class TripperPlugin extends Plugin implements PodLink.Listener {
 
     private void go(PluginCall call) {
         link.start(); // sem a permissão de Bluetooth, o estado vira "sem permissão de Bluetooth"
-        PodService.start(getContext());
+        if (link.hasPerms()) PodService.start(getContext()); // o serviço de "aparelho conectado" exige a permissão de Bluetooth
         call.resolve();
     }
 
