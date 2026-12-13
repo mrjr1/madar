@@ -646,13 +646,15 @@ async function readWithProgress(res, total, done){
   return new Blob(parts);
 }
 let bundled = null; // no app nativo: sha256 da cópia que vem dentro do app
+// O empacotador do Android descompacta os arquivos .gz e tira o ".gz" do nome: lá a cópia embutida é o .bin puro (a leitura aceita os dois).
+const apkName = f => ANDROID ? f.replace(/\.gz$/, '') : f;
 async function getFile(cache, url, sha, metaKey, meta, force, label, total, onProg){
   // usa a cópia do aparelho se o sha não mudou; senão baixa de novo
   const hit = cache && await cache.match(url);
   if (hit && !force && meta[metaKey]===sha) return hit.blob();
   if (NATIVE && !force){
     try{ bundled = bundled || await (await fetch('data/bundled.json')).json(); }catch(e){ bundled = {}; }
-    if (bundled[metaKey]===sha){ const r = await fetch(bundled.files[metaKey]); if (r.ok){ meta[metaKey]=sha; return r.blob(); } }
+    if (bundled[metaKey]===sha){ const r = await fetch(apkName(bundled.files[metaKey])); if (r.ok){ meta[metaKey]=sha; return r.blob(); } }
   }
   const res = await fetch(url,{cache:'no-store'}); if(!res.ok) throw new Error('HTTP '+res.status);
   const blob = await readWithProgress(res, total, onProg);
@@ -695,7 +697,7 @@ async function loadData(force){
   if (!rBlob || !sBlob){
     let a = cache && await cache.match(RURL), b = cache && await cache.match(SURL);
     if ((!a || !b) && NATIVE){ // cópia que vem dentro do app
-      try{ a = await fetch('data/radares-SP.csv'); b = await fetch('data/trechos-SP.bin.gz'); if(!a.ok||!b.ok) a=b=null; meta.built = meta.built || null; }catch(e){ a=b=null; }
+      try{ a = await fetch('data/radares-SP.csv'); b = await fetch(apkName('data/trechos-SP.bin.gz')); if(!a.ok||!b.ok) a=b=null; meta.built = meta.built || null; }catch(e){ a=b=null; }
     }
     if (!a || !b){ setBar(null); $('dataInfo').textContent = 'Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'; return; }
     rBlob = await a.blob(); sBlob = await b.blob();
