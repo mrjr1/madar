@@ -114,15 +114,15 @@ class ShareViewController: UIViewController {
             let key = raw[..<i].uppercased(), val = String(raw[raw.index(after: i)...])
             let clean: (String) -> String = {
                 $0.replacingOccurrences(of: "\\n", with: ", ").replacingOccurrences(of: "\\N", with: ", ")
-                    .replacingOccurrences(of: "\\,", with: ",").replacingOccurrences(of: "\;", with: ";")
+                    .replacingOccurrences(of: "\\,", with: ",").replacingOccurrences(of: "\\;", with: ";")
                     .trimmingCharacters(in: .whitespaces)
             }
             if key == "FN" || key.hasPrefix("FN;") {
                 if name.isEmpty { name = clean(val) }
             } else if key == "ADR" || key.hasPrefix("ADR;") || key.hasSuffix(".ADR") || key.contains(".ADR;") {
                 if address.isEmpty {
-                    let parts = val.replacingOccurrences(of: "\;", with: "\u{1}").components(separatedBy: ";")
-                        .map { clean($0.replacingOccurrences(of: "\u{1}", with: "\;")) }.filter { !$0.isEmpty }
+                    let parts = val.replacingOccurrences(of: "\\;", with: "\u{1}").components(separatedBy: ";")
+                        .map { clean($0.replacingOccurrences(of: "\u{1}", with: "\\;")) }.filter { !$0.isEmpty }
                     address = parts.joined(separator: ", ")
                 }
             }
@@ -150,11 +150,13 @@ class ShareViewController: UIViewController {
     }
 
     /// Uma extensão não tem UIApplication.shared; o aplicativo é alcançado pela cadeia de respostas da tela.
+    /// O Xcode exige APPLICATION_EXTENSION_API_ONLY = YES, que esconde open(_:options:completionHandler:);
+    /// por isso a chamada vai pelo seletor (protocolo AppOpener).
     private func openApp(_ url: URL) -> Bool {
         var r: UIResponder? = self
         while let cur = r {
-            if let app = cur as? UIApplication {
-                app.open(url, options: [:], completionHandler: nil)
+            if cur is UIApplication, cur.responds(to: #selector(AppOpener.open(_:options:completionHandler:))) {
+                unsafeBitCast(cur, to: AppOpener.self).open(url, options: [:], completionHandler: nil)
                 return true
             }
             r = cur.next
@@ -168,4 +170,9 @@ class ShareViewController: UIViewController {
             self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
         }
     }
+}
+
+@objc private protocol AppOpener {
+    @objc(openURL:options:completionHandler:)
+    func open(_ url: URL, options: [String: Any], completionHandler: ((Bool) -> Void)?)
 }
