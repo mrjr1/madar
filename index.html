@@ -401,6 +401,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Depois de arrastar o mapa, voltar para mim
       <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
     <div class="lhead">Rotas</div>
+    <label class="row">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
     <label class="row">Evitar pedágios <input type="checkbox" id="oToll"></label>
     <label class="row">Evitar rodovias <input type="checkbox" id="oHwy"></label>
   </div></div>
@@ -458,7 +459,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
       <li>O mapa mostra a rota em azul, os radares (o número é o limite) e as placas onde o limite da via muda. <b>Arraste o mapa</b> para olhar o caminho à frente e toque num radar para ver os detalhes. O mapa volta sozinho para a sua posição depois de alguns segundos (o tempo fica em Menu › Mapa e rotas) ou no botão <b>Recentralizar</b>. O botão de rota, à direita, mostra o caminho inteiro.</li>
       <li>A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
-      <li>Toque em <b>Parar</b> ao chegar, para economizar bateria. Cada trecho entre Iniciar e Parar fica gravado em Menu › <b>Viagens</b>.</li>
+      <li>Com rota, o app <b>encerra sozinho</b> ao chegar ao destino: avisa a chegada, desliga o GPS e guarda a viagem em Menu › <b>Viagens</b> (dá para desligar isso em Menu › Mapa e rotas). Sem rota, toque em <b>Parar</b> ao chegar, para economizar bateria; cada trecho entre Iniciar e Parar também fica gravado.</li>
       <li>Voz mais natural: Ajustes do iPhone › Acessibilidade › Conteúdo Falado › Vozes › Português (Brasil), baixe a <b>Luciana (Aprimorada)</b> e escolha em Menu › Voz e avisos.</li>
     </ol>
     <ol class="help onlyWeb">
@@ -510,7 +511,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight'];
+const OPT_IDS = ['oVoice','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oAuto'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}');
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -704,6 +705,7 @@ function onPos(p){
   lastFix = { lat:c.latitude, lng:c.longitude, t:now };
   tick();
   tripFix(now);
+  if (navAuto && Date.now()>=navDone){ navAuto = false; stopAll(); say('Viagem encerrada e guardada no histórico.', 1); } // chegou: para o GPS e salva a viagem
 }
 function onErr(e){
   $('gpsPill').textContent = 'Sem GPS'; $('gpsPill').className='pill warn';
@@ -849,7 +851,7 @@ document.addEventListener('visibilitychange', ()=>{
 
 /* ---------- iniciar / parar ---------- */
 function stopAll(keepNav){
-  tripEnd(); if (!keepNav) endNav();
+  tripEnd(); if (!keepNav) endNav(); navAuto = false;
   if (watchId!=null){ if (NATIVE) BGEO.removeWatcher({ id: watchId }).catch(()=>{}); else navigator.geolocation.clearWatch(watchId); } watchId=null;
   if (sim){ clearInterval(sim.t); if (sim.wid) BGEO.removeWatcher({ id: sim.wid }).catch(()=>{}); sim=null; }
   try{ wake && wake.release(); }catch(e){} wake=null;
@@ -884,7 +886,7 @@ function startGps(){
 
 /* ---------- navegação curva a curva ----------
  * Rota do Apple Maps (plugin Route) + Core.navBuild/navProgress. A voz fala as manobras e o Tripper mostra as setas. */
-let nav = null, navSt = {}, navDest = null, navSaid = new Map(), offN = 0, lastRoute = 0, navBusy = false, navInfo = null, navDone = 0;
+let nav = null, navSt = {}, navDest = null, navSaid = new Map(), offN = 0, lastRoute = 0, navBusy = false, navInfo = null, navDone = 0, navAuto = false;
 const ARW = { 0x09:'↑', 0x14:'↰', 0x15:'↱', 0x16:'↙', 0x17:'↘', 0x18:'↖', 0x19:'↗', 0x3D:'↶', 0x27:'↗', 0x28:'↖', 0x2D:'↗', 0x2E:'↖', 0x05:'↗', 0x06:'↖', 0x00:'⚑', 0x01:'⚑', 0x02:'⚑', 0x1C:'…', 0x31:'↻' };
 const arw = ic => ic>=0x32 && ic<=0x3A ? '↻'+(ic-0x31) : (ARW[ic]||'↑');
 const fmtD = d => d>=1000 ? (d/1000).toFixed(1).replace('.',',')+' km' : (d<30 ? Math.round(d/5)*5 : Math.round(d/10)*10)+' m';
@@ -1027,7 +1029,7 @@ function navTick(){
   if (offN>=4 && !navBusy && Date.now()-lastRoute>12000){ say('Recalculando a rota.', 1); calcRoute(true); }
   if (m.last && p.distTo<30 && p.off<60){ // chegou
     say(m.icon ? m.text+'.' : 'Você chegou ao destino.', 2);
-    const ic = m.icon; navDone = Date.now()+15000; endNav();
+    const ic = m.icon; navDone = Date.now()+15000; endNav(); navAuto = !sim && $('oAuto').checked; // 15 s com a bandeira no Tripper, depois encerra
     return { icon: ic, dist:0, done:true };
   }
   // voz: um aviso de longe e outro em cima da manobra
@@ -1091,7 +1093,7 @@ function goTo(d){
   try{ const a = recents().filter(x=>!(x.name===dest.name && Math.abs(x.lat-dest.lat)<1e-4 && Math.abs(x.lng-dest.lng)<1e-4)); a.unshift(dest); localStorage.setItem(DESTS, JSON.stringify(a.slice(0,8))); }catch(e){}
   $('destRes').innerHTML = ''; $('destQ').value = '';
   if (sim) stopAll();
-  endNav(); navDest = dest; lastRoute = 0; navDone = 0;
+  endNav(); navDest = dest; lastRoute = 0; navDone = 0; navAuto = false;
   if (watchId==null){ startGps(); navWait('Esperando o GPS'); }
   else if (fix){ navWait('Calculando rota'); calcRoute(false); }
   else navWait('Esperando o GPS');
@@ -1195,7 +1197,7 @@ function tripDetail(t){
 function renderTrips(){
   const a = loadTrips().slice().reverse(), box = $('tripList'); box.innerHTML = '';
   const tot = a.reduce((x,t)=>x+t.dist,0), mv = a.reduce((x,t)=>x+t.move,0);
-  $('tripSum').textContent = a.length ? `${a.length} ${a.length>1?'viagens':'viagem'} · ${Math.round(tot/1000)} km · ${durTxt(mv)} em movimento` : 'Nenhuma viagem gravada ainda. Toque em Iniciar antes de sair e em Parar ao chegar (viagens com menos de 300 m não são guardadas).';
+  $('tripSum').textContent = a.length ? `${a.length} ${a.length>1?'viagens':'viagem'} · ${Math.round(tot/1000)} km · ${durTxt(mv)} em movimento` : 'Nenhuma viagem gravada ainda. Toque em Iniciar antes de sair e em Parar ao chegar; com rota, a viagem é guardada sozinha na chegada (viagens com menos de 300 m não são guardadas).';
   a.forEach(t=>{
     const d = document.createElement('details'); d.className = 'trip'; const sm = document.createElement('summary'), dt = new Date(t.t0);
     sm.textContent = `${dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} ${dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${km1(t.dist)} km · ${t.dest||'Passeio livre'}`;
