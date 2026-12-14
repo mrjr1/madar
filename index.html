@@ -57,6 +57,11 @@ body:not(.map) .mid{display:none}
 .recp small{font-weight:500;font-size:13px;opacity:.9}
 .recp small:empty{display:none}
 body:not(.explore) .recp,body.explore #recFab{display:none}
+/* conexão com o Tripper Pod: Pod e celular ligados por um traço (verde), traço partido (cinza) ou âmbar pulsando enquanto procura */
+.podfab .ico{width:32px;height:32px}
+.podfab.on{color:#3DDC84}.podfab.off{color:var(--muted)}.podfab.busy{color:var(--amber)}
+.podfab.busy .ico{animation:podblink 1.2s ease-in-out infinite alternate}
+@keyframes podblink{to{opacity:.35}}
 body.explore .fabs{bottom:60px}
 .sheet{background:var(--card);border-radius:28px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .dash{display:flex;align-items:center;gap:12px}
@@ -288,6 +293,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.7M12 16.5h.01"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
   <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-link-on" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><path d="M8.5 20.5v-2.5a2 2 0 0 1 2-2h3.5M12.5 14l2 2-2 2" stroke-width="1.6"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M19 18h6"/></symbol>
+  <symbol id="i-link-off" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M19 18h1.2M23.6 18H25M20.6 15.4l2.2 5.2"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></symbol>
 </defs></svg>
 
@@ -311,6 +318,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="fabs">
       <button class="rb ui" id="ovBtn" type="button" hidden aria-label="Ver a rota inteira"><svg class="ico"><use href="#i-route"/></svg></button>
       <button class="rb ui" id="recFab" type="button" aria-label="Centralizar o mapa em mim"><svg class="ico"><use href="#i-locate"/></svg></button>
+      <button class="rb ui onlyNative podfab off" id="podFab" type="button" aria-label="Tripper Pod: sem conexão"><svg class="ico"><use href="#i-link-off"/></svg></button>
     </div>
     <button class="recp ui" id="recBtn" type="button"><svg class="ico"><use href="#i-locate"/></svg>Recentralizar<small id="recTxt"></small></button>
   </div>
@@ -818,6 +826,11 @@ function podShow(st){
   podState = st; const on = $('oTrip').checked, pill = $('tripPill');
   pill.hidden = !on; pill.textContent = st==='conectado' ? 'Conectado' : 'Ligado'; pill.className = 'pill' + (st==='conectado' ? ' ok' : '');
   $('tripInfo').textContent = POD_TXT[st] || st;
+  // botão no mapa: conectado, procurando/conectando, ou sem conexão (desligado, Bluetooth desligado, sem permissão)
+  const fab = $('podFab'), ok = on && st==='conectado', cls = ok ? 'on' : on && !/desligado|sem permissão/i.test(st) ? 'busy' : 'off';
+  fab.className = 'rb ui onlyNative podfab ' + cls;
+  fab.querySelector('use').setAttribute('href', ok ? '#i-link-on' : '#i-link-off');
+  fab.setAttribute('aria-label', 'Tripper Pod: ' + (ok ? 'conectado' : cls==='busy' ? 'conectando' : 'sem conexão'));
 }
 let pinAsked = false;
 function askPin(){
@@ -1330,8 +1343,10 @@ function openDrawer(){ uiClose(); $('drawer').classList.add('open'); $('scrim').
 function openPage(id){ uiClose(); $(id).classList.add('open'); hitSync(); }
 $('menuBtn').addEventListener('click', openDrawer);
 $('scrim').addEventListener('click', uiClose);
-document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>openPage(b.dataset.page)));
-document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const search = b.closest('.page').id==='pgSearch'; uiClose(); if (!search) openDrawer(); }));
+let pageFromMap = false; // tela aberta direto do mapa: Voltar retorna ao mapa, não ao menu
+$('podFab').addEventListener('click', ()=>{ openPage('pgTripper'); pageFromMap = true; });
+document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; openPage(b.dataset.page); }));
+document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const direct = b.closest('.page').id==='pgSearch' || pageFromMap; pageFromMap = false; uiClose(); if (!direct) openDrawer(); }));
 if (ROUTE){
   $('searchTxt').textContent = 'Para onde vamos?';
   $('searchBtn').addEventListener('click', ()=>{ openPage('pgSearch'); $('destQ').focus(); if (!$('destQ').value) showHome(); });
