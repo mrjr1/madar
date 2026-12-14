@@ -940,7 +940,7 @@ function startGps(){
 /* ---------- navegação curva a curva ----------
  * Rota do Apple Maps (plugin Route) + Core.navBuild/navProgress. A voz fala as manobras e o Tripper mostra as setas. */
 let nav = null, navSt = {}, navDest = null, navSaid = new Map(), offN = 0, lastRoute = 0, navBusy = false, navInfo = null, navDone = 0, navAuto = false;
-const ARW = { 0x09:'↑', 0x14:'↰', 0x15:'↱', 0x16:'↙', 0x17:'↘', 0x18:'↖', 0x19:'↗', 0x3D:'↶', 0x27:'↗', 0x28:'↖', 0x2D:'↗', 0x2E:'↖', 0x05:'↗', 0x06:'↖', 0x00:'⚑', 0x01:'⚑', 0x02:'⚑', 0x1C:'…', 0x31:'↻' };
+const ARW = { 0x09:'↑', 0x14:'↰', 0x15:'↱', 0x16:'↙', 0x17:'↘', 0x18:'↖', 0x19:'↗', 0x3D:'↶', 0x27:'↗', 0x28:'↖', 0x2D:'↗', 0x2E:'↖', 0x05:'↗', 0x06:'↖', 0x03:'↗', 0x04:'↖', 0x1B:'↑', 0x00:'⚑', 0x01:'⚑', 0x02:'⚑', 0x1C:'…', 0x31:'↻' };
 const arw = ic => ic>=0x32 && ic<=0x3A ? '↻'+(ic-0x31) : (ARW[ic]||'↑');
 const fmtD = d => d>=1000 ? (d/1000).toFixed(1).replace('.',',')+' km' : (d<30 ? Math.round(d/5)*5 : Math.round(d/10)*10)+' m';
 const lc = t => t.charAt(0).toLowerCase()+t.slice(1);

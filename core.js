@@ -429,6 +429,9 @@
       if (/saída|rampa|\bexit\b|\bramp\b/.test(t)) return left ? 0x2E : 0x2D;
       if (/mantenha|permaneça|\bkeep\b/.test(t)) return left ? 0x28 : 0x27;
       if (/bifurcação|\bfork\b/.test(t)) return left ? 0x06 : 0x05;
+      // junção (entrada em rodovia/marginal): com lado dito ou desvio perceptível usa o ícone do lado; senão, o genérico
+      if (/junte-se|junção|incorpore|converg|funda-se|\bmerge\b/.test(t) || (a < 45 && /\bentre (na|no|em)\b/.test(t)))
+        return L !== Rg || a >= 8 ? (left ? 0x04 : 0x03) : 0x1B;
     }
     var slight = /levemente|ligeiramente|suave|slight/.test(t), sharp = /acentuada|fechada|sharp/.test(t), turn = /vire|dobre|\bturn\b/.test(t);
     if (!slight && !sharp && !turn) {
