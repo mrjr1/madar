@@ -2,7 +2,7 @@
 // uso: node sim.js <pasta do repo> <rota.json> [-v]
 // Precisa do jsdom fora do repo:  mkdir -p /tmp/jsd && cd /tmp/jsd && npm i jsdom  &&  NODE_PATH=/tmp/jsd/node_modules node scripts/sim-rota.js . rota.json
 const {JSDOM}=require('jsdom'), fs=require('fs'), path=require('path');
-const repo=process.argv[2], file=process.argv[3], verbose=process.argv.includes('-v');
+const repo=path.resolve(process.argv[2]), file=process.argv[3], verbose=process.argv.includes('-v');
 const C=require(path.join(repo,'core.js')), route=JSON.parse(fs.readFileSync(file,'utf8'));
 const ref=C.navBuild(route), last=ref.pts[ref.pts.length-1];
 let html=fs.readFileSync(path.join(repo,'index.html'),'utf8').replace('<script src="capacitor.js"></script>','').replace('<script src="core.js"></script>','<script>'+fs.readFileSync(path.join(repo,'core.js'),'utf8')+'</script>');
