@@ -374,7 +374,12 @@
     return [v >> 8, v & 0xFF, u];
   }
   // aro em volta do ícone: acende conforme chega perto da manobra
-  function podRing(m) { return m <= 10 ? 0x50 : m <= 20 ? 0x40 : m <= 45 ? 0x30 : m <= 70 ? 0x20 : m <= 95 ? 0x10 : 0; }
+  // (o Pod usa esse nível para preencher/realçar a manobra). from = a quantos metros começa: 95 é o do app oficial; 0 desliga.
+  function podRing(m, from) {
+    if (from === 0) return 0;
+    var k = (from || 95) / 95;
+    return m <= 10 * k ? 0x50 : m <= 20 * k ? 0x40 : m <= 45 * k ? 0x30 : m <= 70 * k ? 0x20 : m <= 95 * k ? 0x10 : 0;
+  }
   /* Tela de navegação (10 11). o: { icon, dist (m), next (ícone pequeno, 0xFF = nada),
    * ring (0..0x50, padrão pela distância), bottom (m, ou null = vazio), eta ([hora, minuto]), night } */
   function podNav(o) {
