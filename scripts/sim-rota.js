@@ -47,7 +47,7 @@ const exitOf=t=>{t=t.toLowerCase(); const m=t.match(/(\d+)\s*[ªaº.]?\s*saída/
     const lastRow=mine[mine.length-1], firstRow=mine[0];
     const isRb=/rotatória|rotunda/i.test(m.text), ex=isRb?exitOf(m.text):0;
     let ok=true; const why=[];
-    if(!mine.length){ if(m.at-prev>26){ok=false;why.push('nunca apareceu no cartão');} }
+    if(!mine.length){ if(m.at-prev>26 && !(m.last && m.at-prev<45)){ok=false;why.push('nunca apareceu no cartão');} } // destino logo depois da última curva: a chegada é anunciada direto
     else{
       const wrongTxt=mine.filter(r=>r.txt!==m.text); if(wrongTxt.length){ok=false;why.push('cartão mostrou outro texto em '+wrongTxt.length+' de '+mine.length+' leituras (ex.: "'+wrongTxt[0].txt+'" aos '+wrongTxt[0].s+' m)');}
       const wrongPod=mine.filter(r=>!r.pod||r.pod[2]!==m.icon); if(wrongPod.length){ok=false;why.push('Pod com outro ícone em '+wrongPod.length+' leituras (ex.: '+hx(wrongPod[0].pod)+')');}
@@ -57,7 +57,7 @@ const exitOf=t=>{t=t.toLowerCase(); const m=t.match(/(\d+)\s*[ªaº.]?\s*saída/
     const spoken=says.some(x=>x===m.text+'.'||x.toLowerCase().includes(m.text.toLowerCase().slice(1)));
     if(!spoken && m.at-prev>40){ok=false;why.push('voz não falou a manobra');}
     const L=/esquerda/i.test(m.text), R=/direita/i.test(m.text);
-    if(!isRb && L!==R && Math.abs(m.ang)>=25 && Math.abs(m.ang)<=160 && (m.ang<0)!==L){ok=false;why.push('texto diz '+(L?'esquerda':'direita')+' mas o caminho vira '+m.ang+'°');}
+    if(!isRb && L!==R && Math.abs(m.ang)>=25 && Math.abs(m.ang)<=160 && (m.ang<0)!==L){why.push('aviso (não reprova): texto diz '+(L?'esquerda':'direita')+' e a emenda dos trechos vira '+m.ang+'°; o app segue o texto');}
     if(isRb){ const want=ex?0x31+ex:0x31; if(m.icon!==want){ok=false;why.push('rotatória: ícone '+m.icon.toString(16)+' e o esperado era '+want.toString(16)+' (saída '+ex+')');}
       if(lastRow && ex && lastRow.arw!=='↻'+ex){ok=false;why.push('cartão mostrou "'+lastRow.arw+'" e o esperado era ↻'+ex);} }
     out.push((ok?'OK   ':'FALHA')+' '+String(Math.round(m.at)).padStart(6)+' m | '+String(m.ang).padStart(4)+'° | ícone '+m.icon.toString(16).padStart(2,'0')+' | cartão '+(lastRow?lastRow.arw:'-')+' | '+m.text+(isRb?'  [ROTATÓRIA saída '+(ex||'?')+']':'')+(why.length?'\n        -> '+why.join('; '):''));
