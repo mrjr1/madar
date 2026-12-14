@@ -448,29 +448,42 @@
   }
   function navBearing(nav, a, b) { var p = navPoint(nav, a), q = navPoint(nav, b); return bearing(p[0], p[1], q[0], q[1]); }
   /* route: { distance, time, steps: [{ text, dist, pts: [lat, lng, lat, lng, ...] }] }
-   * A instrução de cada passo vale no começo do trecho dele (o 1º passo é só a saída). */
+   * O Apple Maps não diz se a instrução de um passo vale no começo ou no fim do trecho dele.
+   * Monta as duas leituras e fica com a que combina com a geometria: o lado falado ("direita") tem de
+   * bater com o lado para onde o caminho vira naquele ponto. No empate vale "no fim do trecho",
+   * que foi o que se viu na rua (com a outra leitura o cartão mostrava a curva seguinte). */
   function navBuild(route) {
-    var pts = [], cum = [], marks = [], i, j;
-    (route.steps || []).forEach(function (st, si) {
+    var pts = [], cum = [], steps = [], i, j;
+    (route.steps || []).forEach(function (st) {
       var start = pts.length ? pts.length - 1 : 0, f = st.pts || [];
       for (j = 0; j + 1 < f.length; j += 2) {
         var la = f[j], lo = f[j + 1], last = pts[pts.length - 1];
         if (last && dist(last[0], last[1], la, lo) < 0.5) continue;
         pts.push([la, lo]);
       }
-      marks.push({ idx: start, text: (st.text || '').trim(), first: si === 0 });
+      steps.push({ a: start, b: Math.max(start, pts.length - 1), text: (st.text || '').trim() });
     });
     if (pts.length < 2) return null;
     cum[0] = 0;
     for (i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
-    var nav = { pts: pts, cum: cum, total: cum[cum.length - 1], time: route.time || 0, man: [], start: '' };
-    marks.forEach(function (m) {
-      if (m.first) { nav.start = m.text; return; }
-      if (!m.text) return;
-      var at = cum[Math.min(m.idx, cum.length - 1)];
-      var ang = at > 5 && at < nav.total - 5 ? ((navBearing(nav, at + 3, at + 30) - navBearing(nav, at - 30, at - 3) + 540) % 360) - 180 : 0;
-      nav.man.push({ at: at, text: m.text, icon: navIcon(m.text, ang), ang: Math.round(ang) });
-    });
+    var nav = { pts: pts, cum: cum, total: cum[cum.length - 1], time: route.time || 0, man: [], align: 'fim' };
+    function build(atEnd) {
+      var man = [], score = 0;
+      steps.forEach(function (st, si) {
+        if (!st.text || (!atEnd && si === 0)) return;
+        var at = cum[atEnd ? st.b : st.a];
+        var ang = at > 5 && at < nav.total - 5 ? ((navBearing(nav, at + 3, at + 30) - navBearing(nav, at - 30, at - 3) + 540) % 360) - 180 : 0;
+        var t = st.text.toLowerCase(), L = /esquerda|\bleft\b/.test(t), Rg = /direita|\bright\b/.test(t);
+        if (L !== Rg && Math.abs(ang) >= 25 && Math.abs(ang) <= 160 && !/rotatória|rotunda|roundabout|destino|destination/.test(t)) score += (ang < 0) === L ? 1 : -1;
+        man.push({ at: at, text: st.text, icon: navIcon(st.text, ang), ang: Math.round(ang) });
+      });
+      return { man: man, score: score };
+    }
+    var E = build(true), S = build(false), s0 = steps[0];
+    // 1º passo sem texto: se tem comprimento, é o trecho de saída (instrução no começo); se é só um ponto, é o marco de partida
+    if (s0 && !s0.text) { if (cum[s0.b] - cum[s0.a] > 20) S.score += 2; else E.score += 2; }
+    var pick = S.score > E.score ? S : E;
+    nav.align = pick === S ? 'começo' : 'fim'; nav.man = pick.man;
     var lastM = nav.man[nav.man.length - 1];
     if (lastM && lastM.icon <= 0x02) { lastM.at = nav.total; lastM.last = true; } // chegada: vale no fim do caminho
     else nav.man.push({ at: nav.total, text: 'Você chegou ao destino', icon: 0x00, ang: 0, last: true });
