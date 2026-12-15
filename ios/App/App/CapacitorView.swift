@@ -27,6 +27,7 @@ class RadarBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RoutePlugin())
         bridge?.registerPluginInstance(MapPlugin())
         bridge?.registerPluginInstance(InboxPlugin())
+        bridge?.registerPluginInstance(TripLogPlugin())
     }
 }
 
@@ -569,6 +570,68 @@ public class InboxPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let pb = UIPasteboard.general
             call.resolve(["text": pb.string ?? pb.url?.absoluteString ?? ""])
+        }
+    }
+}
+
+// MARK: - Registro das viagens
+
+/// Conteúdo BOALI · Boali & co — grava o registro de cada viagem como arquivo de texto em Documents/registros.
+/// Assim ele aparece no app Arquivos (No iPhone › Seta a Seta) e pode ser copiado pelo Mac com
+/// `xcrun devicectl device copy from --domain-type appDataContainer`. A página monta o texto; aqui só entra e sai arquivo.
+@objc(TripLogPlugin)
+public class TripLogPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TripLogPlugin"
+    public let jsName = "TripLog"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise)
+    ]
+    private let work = DispatchQueue(label: "registro.viagens")
+
+    private func folder() throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = docs.appendingPathComponent("registros", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
+        return dir
+    }
+
+    /// Só nomes simples (letras, números, _ . -), para nunca sair da pasta dos registros.
+    private func file(_ name: String) throws -> URL {
+        let ok = !name.isEmpty && !name.hasPrefix(".") && name.range(of: "^[A-Za-z0-9_.-]+$", options: .regularExpression) != nil
+        guard ok else { throw NSError(domain: "TripLog", code: 1, userInfo: [NSLocalizedDescriptionKey: "Nome de arquivo inválido"]) }
+        return try folder().appendingPathComponent(name)
+    }
+
+    @objc func write(_ call: CAPPluginCall) {
+        let name = call.getString("name") ?? "", text = call.getString("text") ?? ""
+        work.async {
+            do {
+                let url = try self.file(name)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                call.resolve(["path": url.path])
+            } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        let name = call.getString("name") ?? ""
+        work.async {
+            do {
+                let url = try self.file(name)
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+                call.resolve([:])
+            } catch { call.reject(error.localizedDescription) }
+        }
+    }
+
+    @objc func list(_ call: CAPPluginCall) {
+        work.async {
+            do {
+                let names = try FileManager.default.contentsOfDirectory(atPath: try self.folder().path).filter { !$0.hasPrefix(".") }.sorted()
+                call.resolve(["names": names])
+            } catch { call.reject(error.localizedDescription) }
         }
     }
 }

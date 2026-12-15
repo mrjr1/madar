@@ -458,7 +458,9 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <select id="oTripNight"><option value="auto" selected>Automático (18h às 6h)</option><option value="day">Sempre dia</option><option value="night">Sempre noite</option></select></label>
     <label class="row">Preencher a seta ao chegar na curva
       <select id="oTripFill"><option value="95" selected>Nos últimos 95 m (igual ao app oficial)</option><option value="200">Nos últimos 200 m</option><option value="300">Nos últimos 300 m</option><option value="500">Nos últimos 500 m</option><option value="0">Não preencher</option></select></label>
-    <label class="row">Mostrar radar no Tripper (a 300 m) <input type="checkbox" id="oTripRad" checked></label>
+    <label class="row">Mostrar radar no Tripper <input type="checkbox" id="oTripRad" checked></label>
+    <label class="row">Distância do aviso de radar no Tripper
+      <select id="oTripRadD"><option value="200">200 m</option><option value="300" selected>300 m</option><option value="500">500 m</option></select></label>
     <label class="row">Ícone do radar no canto
       <select id="oTripIco"><option value="3C" selected>Seta de partida (atual)</option><option value="00">Chegada (marcador)</option><option value="1C">Recalculando (setas em círculo)</option><option value="44">Bateria fraca</option><option value="42">Sem sinal de dados</option><option value="3E">Balsa</option><option value="3F">Trem</option><option value="1B">Junção</option><option value="1A">Retorno</option></select></label>
     <div class="lhead">Teste e pareamento</div>
@@ -470,7 +472,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <ol class="help">
       <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
       <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com os avisos de radar ligados).</li>
-      <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. A até 300 m de um radar, o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
+      <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. Perto de um radar (a 200, 300 ou 500 m, conforme a opção acima), o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
       <li><b>Sem rota</b>, com os avisos de radar ligados, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
       <li>Para testar parado: escolha um destino e, no menu, toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
       <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
@@ -555,7 +557,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oAuto','oClip'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripRadD','oAuto','oClip'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -589,6 +591,7 @@ $('oGlassOp').addEventListener('input', applyTheme); $('oGlassOp').addEventListe
  * No navegador, Web Speech. No iOS a lista de vozes chega atrasada e o idioma pode vir como "pt_BR". */
 const CAP = window.Capacitor, NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.registerPlugin);
 const VOICE = NATIVE ? CAP.registerPlugin('VoiceAlert') : null, BGEO = NATIVE ? CAP.registerPlugin('BackgroundGeolocation') : null;
+let tlog = null, tlogT0 = 0, tlogG = 0, logDbP = null; // registro da viagem (mais abaixo); declarado aqui porque telas e falas já passam por ele
 const TRIP = NATIVE ? CAP.registerPlugin('Tripper') : null, ROUTE = NATIVE ? CAP.registerPlugin('Route') : null, MAPV = NATIVE ? CAP.registerPlugin('MapView') : null;
 let voice = null, voiceList = [];
 const normLang = l => (l||'').replace('_','-').toLowerCase();
@@ -624,8 +627,9 @@ function chime(level){
 /* Fala. cat: 'nav' (rota), 'radar' (radar e limite), 'test' (sempre fala); sem cat = aviso geral, só cala no modo desativado.
  * O modo vem de "Avisos sonoros" (oSnd): all | nav | radar | off. */
 function say(text, level, cat){
-  const m = $('oSnd').value;
-  if (cat!=='test' && (m==='off' || (cat==='nav' && m==='radar') || (cat==='radar' && m==='nav'))) return;
+  const m = $('oSnd').value, mute = cat!=='test' && (m==='off' || (cat==='nav' && m==='radar') || (cat==='radar' && m==='nav'));
+  if (cat!=='test') logAdd('F', (cat||'geral')+';'+(level||1)+';'+(mute?'mudo':'falado')+';'+text);
+  if (mute) return;
   if (NATIVE){
     if (document.hidden) bgStats.says++;
     VOICE.speak({ text, voice: voice ? voice.id : undefined, rate: +$('oRate').value || 1.05, flush: level>1 }).catch(()=>{});
@@ -800,7 +804,8 @@ function tick(){
   // extras: trecho com possível radar móvel (aviso leve) e câmeras de outras infrações
   if (PZ && $('oMovel').checked){ const a = Core.portableAlert(PZ, fix, movState, Date.now()); if (a) say(a.text, a.level, 'radar'); }
   if (CAMS && $('oCam').checked) Core.camAlerts(CAMS, fix, camState).forEach(a=>say(a.text, a.level, 'radar'));
-  Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ say(a.text, a.level, 'radar'); if (a.level===1 && trip && !sim) trip.radars++; });
+  Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ logRadar(a); say(a.text, a.level, 'radar'); if (a.level===1 && trip && !sim) trip.radars++; });
+  logFix();
   const n = ahead[0], box = $('next');
   if (sec.info){ // dentro de um trecho de velocidade média: mostra a média até aqui
     const av = Math.round(sec.info.avg), left = sec.info.left;
@@ -826,22 +831,24 @@ let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0;
 function podSend(bytes){
   const k = bytes ? bytes.join(',') : null;
   if (k === podLast) return; podLast = k;
+  logAdd('P', bytes ? bytes.slice(0, 18).map(b=>(b&255).toString(16).padStart(2,'0')).join('') : 'relogio');
   TRIP.setScreen({ bytes: bytes || null }).catch(()=>{});
 }
 function podUpdate(kmh, over, n){
   if (!TRIP || !$('oTrip').checked || Date.now() < podTestUntil) return;
   const T = Core.Tripper, hr = new Date().getHours(), nm = $('oTripNight').value, night = nm==='night' || (nm==='auto' && (hr >= 18 || hr < 6)), mode = $('oTripScr').value,
-    fill = +$('oTripFill').value, rIco = parseInt($('oTripIco').value, 16); // preenchimento da seta e ícone do radar (Menu › Tripper Pod)
+    fill = +$('oTripFill').value, rIco = parseInt($('oTripIco').value, 16), // preenchimento da seta e ícone do radar (Menu › Tripper Pod)
+    radD = +$('oTripRadD').value || 300; // a quantos metros o radar aparece no Pod (200, 300 ou 500)
   if (!fix || (watchId==null && !sim)) return podSend(null);
   if (navInfo){ // rota: a seta é a tela principal; o radar entra no canto e na linha de baixo
-    const radar = $('oTripRad').checked && n && n.d <= 300 && !navInfo.wait, bot = $('oTripBot').value;
+    const radar = $('oTripRad').checked && n && n.d <= radD && !navInfo.wait, bot = $('oTripBot').value;
     return podSend(T.nav({ icon: navInfo.icon, dist: navInfo.dist, ring: navInfo.wait || navInfo.done ? 0 : T.ring(navInfo.dist, fill),
       next: radar ? rIco : navInfo.next, night,
       // linha de baixo: distância até o radar quando há um por perto; senão, o que foi escolhido nos ajustes
       bottom: radar ? n.d : bot==='dist' && navInfo.remain!=null ? navInfo.remain : null,
       eta: radar || bot==='dist' ? null : bot==='left' ? navInfo.left : navInfo.eta }));
   }
-  if ($('oTripRad').checked && n && n.d <= 300) // radar: distância até ele, aro acendendo, seta pequena de aviso
+  if ($('oTripRad').checked && n && n.d <= radD) // radar: distância até ele, aro acendendo, seta pequena de aviso
     return podSend(T.nav({ icon: T.STRAIGHT, dist: n.d, ring: T.ring(n.d, fill), next: rIco, bottom: n.lim || null, night }));
   if (mode === 'speed')
     return podSend(T.nav({ icon: T.STRAIGHT, dist: kmh, ring: over ? 0x50 : 0, next: null, bottom: curLim ? curLim.lim : null, night }));
@@ -852,7 +859,7 @@ const POD_TXT = { 'desligado':'Desligado.', 'ligando o Bluetooth':'Ligando o Blu
   'esperando a moto':'Pareado. Esperando a moto ligar (conecta sozinho).', 'conectando':'Conectando ao Tripper…', 'pin':'Digite o PIN que apareceu no Tripper.',
   'conectado':'Conectado ao Tripper.', 'Bluetooth desligado':'O Bluetooth do iPhone está desligado.', 'sem permissão de Bluetooth':'Sem permissão de Bluetooth: Ajustes › Seta a Seta › Bluetooth.' };
 function podShow(st){
-  podState = st; const on = $('oTrip').checked, pill = $('tripPill');
+  if (st !== podState) logAdd('E', 'Pod: '+st); podState = st; const on = $('oTrip').checked, pill = $('tripPill');
   pill.hidden = !on; pill.textContent = st==='conectado' ? 'Conectado' : 'Ligado'; pill.className = 'pill' + (st==='conectado' ? ' ok' : '');
   $('tripInfo').textContent = POD_TXT[st] || st;
   // botão no mapa: conectado, procurando/conectando, ou sem conexão (desligado, Bluetooth desligado, sem permissão)
@@ -878,7 +885,7 @@ if (TRIP){
   TRIP.addListener('log', e=>console.log('[Tripper]', e.line));
   document.addEventListener('visibilitychange', askPin);
   $('oTrip').addEventListener('change', ()=>{ podLast = null; if ($('oTrip').checked) TRIP.start(); else TRIP.stop(); podShow($('oTrip').checked ? podState : 'desligado'); });
-  ['oTripScr','oTripRad','oTripBot','oTripNight','oTripFill','oTripIco'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
+  ['oTripScr','oTripRad','oTripRadD','oTripBot','oTripNight','oTripFill','oTripIco'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
   $('tripForget').addEventListener('click', ()=>{ if (confirm('Esquecer o Tripper? Na próxima conexão ele mostra um PIN novo.')){ podLast = null; TRIP.forget(); } });
   $('tripTest').addEventListener('click', ()=>{
     const code = parseInt($('tripIcon').value, 16);
@@ -1062,7 +1069,7 @@ async function calcRoute(re){
     const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked });
     const nv = Core.navBuild(r); if (!nv) throw new Error('rota vazia');
     if (navDest !== dest) return; // cancelada ou trocada enquanto calculava
-    nav = nv; nv.id = Date.now(); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
+    nav = nv; nv.id = Date.now(); logAdd('E', 'rota calculada: '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(dest ? dest.name : '')); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
     if (trip) trip.dest = dest.name;
     say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`, 1, 'nav');
     if (fix) tick();
@@ -1223,11 +1230,11 @@ function storeTrips(a){
     catch(e){ const i = a.findIndex(t=>t.pts && t.pts.length); if (i<0) return; a[i].pts = []; } } // sem espaço: as mais antigas ficam só com os números
 }
 function keepTrip(t){
-  if (!t || !(t.dist>=300)) return;
+  if (!t || !(t.dist>=300)) return false;
   delete t._t; delete t._p; delete t._d;
-  const a = loadTrips(); a.push(t); while (a.length>300) a.shift(); storeTrips(a);
+  const a = loadTrips(); a.push(t); while (a.length>300) a.shift(); storeTrips(a); return true;
 }
-function tripStart(){ trip = { id:Date.now(), t0:Date.now(), t1:Date.now(), dist:0, move:0, max:0, over:0, radars:0, dest: navDest ? navDest.name : null, pts:[], _t:null, _p:null, _d:0 }; }
+function tripStart(){ trip = { id:Date.now(), t0:Date.now(), t1:Date.now(), dist:0, move:0, max:0, over:0, radars:0, dest: navDest ? navDest.name : null, pts:[], _t:null, _p:null, _d:0 }; logStart(); }
 function tripFix(now){
   if (!trip || sim || !fix) return; const T = trip;
   if (T._t!=null){
@@ -1242,12 +1249,91 @@ function tripFix(now){
     T._d = 0; T.pts.push([+fix.lat.toFixed(5), +fix.lng.toFixed(5), Math.round((now-T.t0)/1000), Math.round(fix.speed*3.6)]);
     if (T.pts.length>8000) T.pts = T.pts.filter((p,i)=>i%2===0);
   }
-  if (now-lastSave>20000){ lastSave = now; try{ localStorage.setItem(CUR, JSON.stringify(T)); localStorage.setItem('radar-sp-last', JSON.stringify({ lat:fix.lat, lng:fix.lng })); }catch(e){} }
+  if (now-lastSave>20000){ lastSave = now; try{ localStorage.setItem(CUR, JSON.stringify(T)); localStorage.setItem('radar-sp-last', JSON.stringify({ lat:fix.lat, lng:fix.lng })); }catch(e){} logSave(); }
 }
 function tripEnd(){
   if (!trip) return; const t = trip; trip = null;
   try{ localStorage.removeItem(CUR); }catch(e){}
-  keepTrip(t); renderTrips();
+  logEnd(keepTrip(t) ? t.id : null); renderTrips();
+}
+/* ---------- registro da viagem (Conteúdo BOALI · Boali & co) ----------
+ * Guarda, para estudar depois, tudo o que o app fez na viagem: cada tela enviada ao Tripper Pod, cada aviso falado,
+ * cada aviso de radar com os dados que o dispararam, e os eventos de rota e de conexão, sempre com hora e posição.
+ * Uma linha por evento: "segundos desde o início;tipo;lat;lng;dados". Fica só no aparelho (banco IndexedDB; sem ele, localStorage),
+ * nas últimas 30 viagens guardadas. Sai por Menu › Viagens › (viagem) › Exportar registro. No iPhone cada viagem também vira
+ * um arquivo registro_AAAA-MM-DD_HHMM.txt em Documentos/registros, atualizado a cada 20 s durante a viagem.
+ *   G posição (a cada 5 s): rumo;km/h;precisão m;limite da via;fonte do limite;nº do trecho;distância ao trecho
+ *   P tela enviada ao Pod: 18 bytes em hexadecimal (sem a verificação), ou "relogio" quando o app para de mandar tela
+ *   F fala: categoria;nível;falado ou mudo;texto
+ *   R aviso de radar: nível;lat e lng do radar;tipo;limite;sentido fiscalizado;distância;ângulo em relação ao rumo;afastamento lateral m;
+ *     limite e nº do trecho de via do radar;distância do radar a esse trecho;distância do radar à rota (com rota);meu rumo;km/h;precisão;limite e nº do meu trecho
+ *   E evento: texto (rota calculada, conexão do Pod, fim) */
+const LOGK = 'radar-sp-log-', LOG_MAX = 40000;
+// no app do iPhone o registro também vira arquivo em Documentos/registros (app Arquivos › No iPhone › Seta a Seta; o Mac copia pelo Xcode)
+const LOGF = NATIVE ? CAP.registerPlugin('TripLog') : null, logName = id => 'registro_'+stamp(+id)+'.txt';
+function logFile(op, id, text){ if (!LOGF) return Promise.resolve(null); try{ return LOGF[op]({ name: logName(id), text }).catch(()=>null); }catch(e){ return Promise.resolve(null); } }
+async function logFilePrune(all){ // deixa só os 30 arquivos mais novos (all: apaga todos)
+  if (!LOGF) return; try{ const r = await LOGF.list(), n = ((r && r.names) || []).filter(x=>/^registro_.*\.txt$/.test(x)).sort(); while (n.length > (all ? 0 : 30)) await LOGF.remove({ name: n.shift() }); }catch(e){}
+}
+const lg5 = v => v==null || isNaN(v) ? '' : (+v).toFixed(5), lg0 = v => v==null || isNaN(v) ? '' : String(Math.round(v));
+function logDb(){
+  if (!logDbP) logDbP = new Promise(res=>{ try{ const r = indexedDB.open('seta-a-seta-registro', 1); r.onupgradeneeded = ()=>r.result.createObjectStore('logs'); r.onsuccess = ()=>res(r.result); r.onerror = r.onblocked = ()=>res(null); }catch(e){ res(null); } });
+  return logDbP;
+}
+// uma operação no banco; sem banco (navegador antigo, teste), usa o localStorage. chave: id da viagem ou 'cur' (viagem em andamento)
+async function logStore(op, key, text){
+  const db = await logDb();
+  if (!db){
+    try{
+      if (op==='put') localStorage.setItem(LOGK+key, text); else if (op==='get') return localStorage.getItem(LOGK+key); else if (op==='del') localStorage.removeItem(LOGK+key);
+      else { const k = []; for (let i=0; i<localStorage.length; i++){ const n = localStorage.key(i); if (n && n.indexOf(LOGK)===0) k.push(n.slice(LOGK.length)); } return k; }
+    }catch(e){} return null;
+  }
+  return new Promise(res=>{ try{
+    const tx = db.transaction('logs', op==='get' || op==='keys' ? 'readonly' : 'readwrite'), st = tx.objectStore('logs');
+    const rq = op==='put' ? st.put(text, String(key)) : op==='get' ? st.get(String(key)) : op==='del' ? st.delete(String(key)) : st.getAllKeys();
+    tx.oncomplete = ()=>res(rq.result==null ? null : rq.result); tx.onerror = tx.onabort = ()=>res(null);
+  }catch(e){ res(null); } });
+}
+async function logKeep(id, text){ // guarda o registro da viagem e apaga os mais antigos
+  const db = await logDb(), keep = db ? 30 : 3;
+  const keys = ((await logStore('keys')) || []).filter(k=>k!=='cur' && k!==String(id)).sort((a,b)=>(+a)-(+b));
+  while (keys.length >= keep) await logStore('del', keys.shift());
+  await logStore('put', id, text);
+}
+function logStart(){
+  tlog = []; tlogT0 = trip ? trip.id : Date.now(); tlogG = 0;
+  const v = id => { const el = $(id); return el ? (el.type==='checkbox' ? (el.checked ? 'sim' : 'não') : el.value) : ''; };
+  tlog.push('# Seta a Seta: registro da viagem (Conteúdo BOALI · Boali & co)', '# início: '+new Date(tlogT0).toISOString()+(navDest ? ' · destino: '+navDest.name : ''),
+    '# opções: Pod '+v('oTrip')+' ('+podState+'), tela '+v('oTripScr')+', radar no Pod '+v('oTripRad')+' a '+v('oTripRadD')+' m, ícone '+v('oTripIco')+', linha de baixo '+v('oTripBot')+', preencher '+v('oTripFill')+', som '+v('oSnd')+', aviso longe '+v('oFar')+', tolerância '+v('oTol'),
+    '# linhas: segundos;tipo;lat;lng;dados. G posição · P tela do Pod (hex) · F fala · R aviso de radar · E evento (campos no código, bloco "registro da viagem")');
+}
+function logAdd(type, data){
+  if (!tlog) return;
+  if (tlog.length >= LOG_MAX && (type==='P' || type==='G')) return; // viagem muito longa: deixa de guardar telas e posições, mas não os avisos
+  tlog.push(((Date.now()-tlogT0)/1000).toFixed(1)+';'+type+';'+(fix ? lg5(fix.lat)+';'+lg5(fix.lng) : ';')+';'+data);
+}
+function logFix(){ // posição a cada 5 s, para situar o que aconteceu entre um evento e outro
+  if (!tlog || !fix || Date.now()-tlogG < 5000) return; tlogG = Date.now();
+  logAdd('G', [lg0(fix.heading), lg0(fix.speed*3.6), lg0(fix.acc), curLim ? curLim.lim : '', curLim ? ['oficial','sinalizado','estimado'][curLim.flag] : '', curLim ? curLim.line : '', curLim ? lg0(curLim.d) : ''].join(';'));
+}
+function logRadar(a){ // tudo o que ajuda a dizer se o radar avisado estava mesmo na via em que a moto ia
+  if (!tlog || !a.r || !R) return;
+  try{
+    const i = a.r.i, la = R.lat[i], lo = R.lng[i], rd = R.dir[i], ang = fix.heading!=null ? Core.angDiff(Core.bearing(fix.lat, fix.lng, la, lo), fix.heading) : null;
+    const rs = S ? Core.matchSegment(S, { lat:la, lng:lo, heading: rd>=0 ? rd : null, moving:true, acc:8, speed:0 }, null) : null;
+    const off = nav ? Core.distToLine(nav.pts.flat(), la, lo) : null;
+    logAdd('R', [a.level, lg5(la), lg5(lo), ['fixo','trecho','semáforo'][a.r.kind]||a.r.kind, a.r.lim||'', rd>=0 ? rd : '', lg0(a.r.d), lg0(ang), ang==null ? '' : lg0(a.r.d*Math.sin(ang*Math.PI/180)),
+      rs ? rs.lim : '', rs ? rs.line : '', rs ? lg0(rs.d) : '', lg0(off), lg0(fix.heading), lg0(fix.speed*3.6), lg0(fix.acc), curLim ? curLim.lim : '', curLim ? curLim.line : ''].join(';'));
+  }catch(e){ logAdd('E', 'falha ao registrar o radar: '+(e && e.message || e)); }
+}
+function logSave(){ if (!tlog) return; const t = tlog.join('\n')+'\n'; logStore('put', 'cur', t); logFile('write', tlogT0, t); }
+function logEnd(id){
+  if (tlog) logAdd('E', id!=null ? 'fim da viagem' : 'fim (viagem curta, não guardada)');
+  const t = tlog; tlog = null;
+  logStore('del', 'cur');
+  if (id!=null && t){ const x = t.join('\n')+'\n'; logKeep(id, x); logFile('write', id, x).then(()=>logFilePrune()); }
+  else if (t) logFile('remove', tlogT0);
 }
 const NS = 'http://www.w3.org/2000/svg';
 function tripSvg(t){
@@ -1291,8 +1377,13 @@ function tripDetail(t){
   const ex = document.createElement('button'); ex.type = 'button'; ex.className = 'btn alt'; ex.textContent = 'Exportar GPX'; ex.disabled = !(t.pts && t.pts.length>1);
   ex.addEventListener('click', ()=>shareFile('viagem_'+stamp(t.t0)+'.gpx', tripGpx(t), 'application/gpx+xml'));
   const del = document.createElement('button'); del.type = 'button'; del.className = 'btn alt'; del.textContent = 'Apagar';
-  del.addEventListener('click', ()=>{ if (confirm('Apagar esta viagem?')){ storeTrips(loadTrips().filter(x=>x.id!==t.id)); renderTrips(); } });
+  del.addEventListener('click', ()=>{ if (confirm('Apagar esta viagem?')){ storeTrips(loadTrips().filter(x=>x.id!==t.id)); logStore('del', t.id); logFile('remove', t.id); renderTrips(); } });
   row.append(ex, del); box.append(row);
+  logStore('get', t.id).then(lg=>{ // registro detalhado: só as últimas viagens têm
+    if (!lg) return;
+    const lb = document.createElement('button'); lb.type = 'button'; lb.className = 'btn alt'; lb.textContent = 'Exportar registro (Pod, falas e radares)';
+    lb.addEventListener('click', ()=>shareFile('registro_'+stamp(t.t0)+'.txt', lg, 'text/plain')); box.append(lb);
+  });
   return box;
 }
 function renderTrips(){
@@ -1312,8 +1403,8 @@ $('tripCsv').addEventListener('click', ()=>{
     (t.move>0 ? t.dist/t.move*3.6 : 0).toFixed(1), Math.round(t.max), (t.over/60).toFixed(1), t.radars||0]));
   shareFile('viagens_'+stamp(Date.now())+'.csv', rows.map(r=>r.join(',')).join('\n')+'\n', 'text/csv');
 });
-$('tripClear').addEventListener('click', ()=>{ if (confirm('Apagar todas as viagens gravadas?')){ storeTrips([]); renderTrips(); } });
-try{ const cur = JSON.parse(localStorage.getItem(CUR)||'null'); if (cur){ localStorage.removeItem(CUR); keepTrip(cur); } }catch(e){} // o app fechou no meio de uma viagem
+$('tripClear').addEventListener('click', ()=>{ if (confirm('Apagar todas as viagens gravadas?')){ storeTrips([]); logStore('keys').then(k=>(k||[]).forEach(x=>{ if (x!=='cur') logStore('del', x); })); logFilePrune(true); renderTrips(); } });
+try{ const cur = JSON.parse(localStorage.getItem(CUR)||'null'); if (cur){ localStorage.removeItem(CUR); const ok = keepTrip(cur); logStore('get', 'cur').then(lg=>{ if (!tlog) logStore('del', 'cur'); if (ok && lg) logKeep(cur.id, lg); }); } }catch(e){} // o app fechou no meio de uma viagem
 renderTrips();
 
 // Simulação: vai de radar em radar perto de você (ou da Av. Paulista). Começa a 650 m de cada um,
