@@ -161,6 +161,13 @@ label.row input[type=range]{flex:0 1 55%;min-height:32px;accent-color:var(--red)
 ol.help{padding-left:22px;margin:8px 0}
 .help li{margin-bottom:8px}
 .help a{color:var(--paper)}
+/* teste de campos do Pod (Conteúdo BOALI · Boali & co): cartão grande, para aparecer legível no vídeo */
+.ptcard{background:#000;color:#fff;border-radius:16px;padding:14px 16px;display:grid;gap:6px}
+.ptn{display:flex;align-items:baseline;gap:10px}.ptn b{font-size:84px;line-height:1;font-variant-numeric:tabular-nums}.ptn span{font-size:20px;opacity:.7}
+.ptg{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#ffd24a}
+.ptt{font-size:19px;line-height:1.3;font-weight:700}.ptl{font-size:14px;line-height:1.4;opacity:.85}
+.pth{font:13px/1.4 ui-monospace,Menlo,monospace;opacity:.8;word-break:break-all}
+.ptbar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.ptbar i{display:block;height:100%;width:0;background:#ffd24a}
 .lhead{font-size:13px;color:var(--muted);margin:12px 2px 2px}
 input[type=search],input[type=text]{-webkit-user-select:text;user-select:text}
 .dest{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -445,6 +452,38 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   </div></div>
 </section>
 
+<!-- Conteúdo BOALI · Boali & co — teste de campos do Tripper Pod: manda uma sequência de telas para filmar e descobrir onde cada campo aparece -->
+<section class="page" id="pgPodTest">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Teste de campos do Pod</h2></header>
+  <div class="pbody"><div class="opts">
+    <div class="ptcard" id="ptCard">
+      <div class="ptn"><b id="ptN">–</b><span id="ptOf"></span></div>
+      <div class="ptg" id="ptG">Pronto para começar</div>
+      <div class="ptt" id="ptT">Filme a tela do Pod. Se der, deixe esta tela do celular aparecendo no vídeo, ou deixe a voz falar o número do passo.</div>
+      <div class="ptl" id="ptL"></div>
+      <div class="pth" id="ptH"></div>
+      <div class="ptbar"><i id="ptBar"></i></div>
+    </div>
+    <div class="two"><button class="btn" id="ptGo" type="button">Começar</button><button class="btn alt" id="ptPause" type="button" disabled>Pausar</button></div>
+    <div class="two"><button class="btn alt" id="ptPrev" type="button" disabled>◀ Passo anterior</button><button class="btn alt" id="ptNext" type="button" disabled>Próximo passo ▶</button></div>
+    <label class="row">Sequência
+      <select id="ptKind"><option value="campos" selected>Campos da tela</option><option value="icones">Varredura de ícones</option></select></label>
+    <label class="row">Tempo em cada passo
+      <select id="ptDur"><option value="3">3 s</option><option value="4">4 s</option><option value="6" selected>6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label>
+    <label class="row">Começar no passo <input id="ptFrom" value="1" maxlength="3" inputmode="numeric" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px"></label>
+    <label class="row">Falar o número do passo <input type="checkbox" id="ptSay" checked></label>
+    <p class="help" id="ptInfo" style="margin:0;padding:0"></p>
+    <div class="two"><button class="btn alt" id="ptLegend" type="button">Exportar legenda</button><button class="btn alt" id="ptLog" type="button">Exportar resultado</button></div>
+    <div class="lhead">Como fazer</div>
+    <ol class="help">
+      <li>Com a moto ligada e o Pod conectado, apoie o celular para filmar a tela do Pod de frente, sem reflexo.</li>
+      <li>Toque em <b>Começar</b> e comece a gravar. Em quase todos os passos o número grande do Pod é o próprio número do passo (passo 7 mostra "7 m"), então dá para saber qual é qual só pelo vídeo.</li>
+      <li>Se o Pod cair em algum passo, o app anota, espera reconectar e segue no passo seguinte.</li>
+      <li>No fim, toque em <b>Exportar resultado</b> e mande junto com o vídeo.</li>
+    </ol>
+  </div></div>
+</section>
+
 <section class="page" id="pgTripper">
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Tripper Pod (moto)</h2></header>
   <div class="pbody"><div class="opts">
@@ -467,6 +506,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
     <label class="row">Testar no canto (como o radar) <input type="checkbox" id="tripCorner"></label>
     <button class="btn alt" id="tripTest" type="button">Mostrar ícone no Tripper por 8 s</button>
+    <button class="btn alt" id="tripLab" type="button">Teste de campos (para filmar o Pod)</button>
     <button class="btn alt" id="tripForget" type="button">Esquecer pareamento</button>
     <div class="lhead">Como funciona</div>
     <ol class="help">
@@ -896,6 +936,91 @@ if (TRIP){
     setTimeout(()=>{ podTestUntil = 0; podLast = null; if (fix && (watchId!=null||sim)) tick(); else podSend(null); }, 8100);
   });
   if ($('oTrip').checked){ TRIP.start(); podShow('ligando o Bluetooth'); }
+}
+
+/* ---------- teste de campos do Pod (Conteúdo BOALI · Boali & co) ----------
+ * Manda, um passo de cada vez, os pacotes de Core.Tripper.testSteps e segura cada um por alguns segundos, para filmar o Pod.
+ * Enquanto o teste roda, podUpdate fica parado (podTestUntil). Se o Pod derruba a conexão num passo, o teste anota,
+ * já deixa o passo seguinte como tela (para a reconexão não repetir o pacote que derrubou) e continua quando reconectar. */
+let pt = null, ptLines = [];
+const ptHex = p => p.slice(0, 18).map(b=>(b&255).toString(16).padStart(2,'0').toUpperCase()).join(' ');
+const ptClock = () => { const s = Math.round((Date.now() - pt.t0)/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); };
+function ptSteps(){ return Core.Tripper.testSteps($('ptKind').value); }
+function ptInfo(){
+  const n = ptSteps().length, d = +$('ptDur').value, s = n*d;
+  $('ptInfo').textContent = n+' passos de '+d+' s: cerca de '+Math.floor(s/60)+' min '+(s%60 ? (s%60)+' s' : '')+'. '+($('ptKind').value==='icones' ? 'O número grande do Pod é o código do ícone em decimal.' : 'O número grande do Pod é o número do passo.');
+}
+function ptLegendText(){
+  let g = '', out = ['Seta a Seta: legenda do teste de campos do Tripper Pod (Conteúdo BOALI · Boali & co)', 'Sequência: '+$('ptKind').selectedOptions[0].textContent, ''];
+  ptSteps().forEach(s=>{ if (s.g !== g){ g = s.g; out.push('', '== '+g+' =='); }
+    out.push('Passo '+s.n+' | '+s.t+' | número grande do Pod: '+(s.num || 'não se aplica')+' | observar: '+s.look+' | '+ptHex(s.p)); });
+  return out.join('\n')+'\n';
+}
+function ptDraw(){
+  const run = !!pt, s = run ? pt.steps[pt.i] : null;
+  $('ptGo').textContent = run ? 'Parar' : 'Começar';
+  ['ptPause','ptPrev','ptNext'].forEach(id=>$(id).disabled = !run);
+  ['ptKind','ptDur','ptFrom'].forEach(id=>$(id).disabled = run);
+  $('ptPause').textContent = run && pt.paused ? 'Continuar' : 'Pausar';
+  if (!s) return;
+  $('ptN').textContent = s.n; $('ptOf').textContent = 'de '+pt.steps.length+(pt.wait ? ' · esperando o Pod reconectar' : pt.paused ? ' · pausado' : '');
+  $('ptG').textContent = s.g; $('ptT').textContent = s.t;
+  $('ptL').textContent = 'Observar: '+s.look+'.'+(s.num ? ' Número grande do Pod: '+s.num+'.' : '');
+  $('ptH').textContent = ptHex(s.p);
+  $('ptBar').style.width = Math.max(0, Math.min(100, 100*(1 - pt.left/pt.dur)))+'%';
+}
+function ptEnter(i, why){
+  pt.i = i; pt.left = pt.dur; const s = pt.steps[i];
+  TRIP.setScreen({ bytes: s.p }).catch(()=>{});
+  ptLines.push(ptClock()+' passo '+s.n+(why ? ' ('+why+')' : '')+' | '+s.t+' | '+ptHex(s.p));
+  logAdd('E', 'teste do Pod: passo '+s.n+' '+ptHex(s.p).replace(/ /g,''));
+  if ($('ptSay').checked && !pt.wait) say('Passo '+s.n, 1, 'test');
+  ptDraw();
+}
+function ptStop(msg){
+  if (!pt) return;
+  clearInterval(pt.timer); ptLines.push(ptClock()+' fim: '+msg); pt = null;
+  podTestUntil = 0; podLast = null;
+  if (fix && (watchId!=null||sim)) tick(); else { podLast = 'x'; podSend(null); }
+  $('ptOf').textContent = msg; $('ptBar').style.width = '0'; ptDraw();
+}
+function ptTick(){
+  if (!pt) return;
+  if (podState !== 'conectado'){
+    if (!pt.wait){ // o Pod caiu neste passo: anota e troca a tela já, para a reconexão não mandar o mesmo pacote
+      pt.wait = true; ptLines.push(ptClock()+' CAIU a conexão no passo '+pt.steps[pt.i].n+' (estado: '+podState+')');
+      if (pt.i + 1 >= pt.steps.length) return ptStop('o Pod caiu no último passo');
+      ptEnter(pt.i + 1, 'depois da queda, esperando reconectar');
+    }
+    return;
+  }
+  if (pt.wait){ pt.wait = false; pt.left = pt.dur; ptLines.push(ptClock()+' reconectou, passo '+pt.steps[pt.i].n+' na tela'); if ($('ptSay').checked) say('Passo '+pt.steps[pt.i].n, 1, 'test'); ptDraw(); return; }
+  if (pt.paused) return;
+  pt.left -= 250;
+  if (pt.left > 0) return ptDraw();
+  if (pt.i + 1 >= pt.steps.length) return ptStop('sequência completa');
+  ptEnter(pt.i + 1);
+}
+function ptStart(){
+  if (podState!=='conectado'){ showBanner('Conecte o Tripper primeiro.'); setTimeout(()=>showBanner(''), 5000); return; }
+  const steps = ptSteps(), from = Math.max(1, Math.min(steps.length, parseInt($('ptFrom').value, 10) || 1));
+  pt = { steps, i: from-1, dur: (+$('ptDur').value || 6)*1000, left: 0, paused: false, wait: false, t0: Date.now(), timer: 0 };
+  ptLines = ['Seta a Seta: resultado do teste de campos do Tripper Pod (Conteúdo BOALI · Boali & co)', 'Início: '+new Date().toISOString()+' · sequência: '+$('ptKind').value+' · '+(pt.dur/1000)+' s por passo · a partir do passo '+from, ''];
+  podTestUntil = Date.now() + 864e5; podLast = null; keepAwake();
+  ptEnter(pt.i); pt.timer = setInterval(ptTick, 250);
+}
+if (TRIP){
+  $('tripLab').addEventListener('click', ()=>{ const fm = pageFromMap; openPage('pgPodTest'); pageFromMap = fm; ptInfo(); ptDraw(); });
+  $('ptGo').addEventListener('click', ()=>{ if (pt) ptStop('parado no passo '+pt.steps[pt.i].n); else ptStart(); });
+  $('ptPause').addEventListener('click', ()=>{ if (!pt) return; pt.paused = !pt.paused; ptLines.push(ptClock()+(pt.paused ? ' pausa' : ' continua')+' no passo '+pt.steps[pt.i].n); ptDraw(); });
+  $('ptPrev').addEventListener('click', ()=>{ if (pt && pt.i > 0) ptEnter(pt.i - 1, 'voltou'); });
+  $('ptNext').addEventListener('click', ()=>{ if (pt && pt.i + 1 < pt.steps.length) ptEnter(pt.i + 1, 'avançou'); });
+  $('ptKind').addEventListener('change', ()=>{ $('ptDur').value = $('ptKind').value==='icones' ? '3' : '6'; $('ptFrom').value = '1'; ptInfo(); }); // a varredura é longa: 3 s por ícone bastam
+  $('ptDur').addEventListener('change', ptInfo);
+  $('ptLegend').addEventListener('click', ()=>shareFile('legenda-teste-pod-'+$('ptKind').value+'.txt', ptLegendText(), 'text/plain'));
+  $('ptLog').addEventListener('click', ()=>{ if (ptLines.length) shareFile('resultado-teste-pod.txt', ptLines.join('\n')+'\n', 'text/plain'); else { showBanner('Rode o teste primeiro.'); setTimeout(()=>showBanner(''), 4000); } });
+  // Voltar: encerra o teste e retorna à tela do Tripper (o Voltar geral, registrado mais abaixo, fecha a página antes)
+  $('pgPodTest').querySelector('[data-back]').addEventListener('click', ()=>{ const fm = pageFromMap; if (pt) ptStop('parado ao sair da tela'); setTimeout(()=>{ openPage('pgTripper'); pageFromMap = fm; }, 0); });
 }
 
 /* ---------- tela ligada ---------- */

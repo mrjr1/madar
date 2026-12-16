@@ -404,7 +404,86 @@
     if (prev != null && angDiff(h, prev * 45) <= 22.5 + 8) return prev;
     return Math.floor(((h + 22.5) % 360) / 45) & 7;
   }
-  var Tripper = { crc16: crc16, withCrc: withCrc, dist: podDist, ring: podRing, nav: podNav, compass: podCompass, sector: podSector,
+  /* ---------- Teste de campos do Pod (Conteúdo BOALI · Boali & co) ----------
+   * Sequência de pacotes para filmar a tela do Pod e descobrir onde cada campo aparece.
+   * kind 'campos': um campo de cada vez; a distância grande mostra o número do passo sempre que ela não é o campo em teste.
+   * kind 'icones': varredura dos códigos de ícone ainda não vistos (grande e canto juntos); a distância grande mostra o código em decimal.
+   * Cada passo: { n, g (grupo), t (o que foi enviado), look (o que observar), num (o que a distância grande mostra, ou null), p (20 bytes) }. */
+  function podTestSteps(kind) {
+    var out = [];
+    function hx(v) { return (v < 16 ? '0' : '') + v.toString(16).toUpperCase(); }
+    function add(g, t, look, set, raw) {
+      var n = out.length + 1, p = raw ? raw.slice() : [0x10, 0x11, 0x09, n >> 8, n & 0xFF, 1, 0, 0xFF, 0xFF, 0xFF, 0x41, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0], num = raw ? null : n + ' m';
+      for (var k in set || {}) { if (k === 'num') continue; p[+k] = set[k]; if (!raw && +k >= 2 && +k <= 5) num = null; }
+      if (set && set.num) num = set.num;
+      out.push({ n: n, g: g, t: t, look: look, num: num, p: withCrc(p) });
+    }
+    function free(v) { return { 8: v >> 8, 9: v & 0xFF }; }
+    function mix() { var o = {}; for (var i = 0; i < arguments.length; i++) for (var k in arguments[i]) o[k] = arguments[i][k]; return o; }
+    if (kind === 'icones') {
+      var G = 'Varredura de ícones';
+      for (var c = 0x0B; c <= 0xFE; c++) {
+        if ((c >= 0x14 && c <= 0x22) || (c >= 0x2B && c <= 0x31) || (c >= 0x3C && c <= 0x3F) || c === 0x41 || c === 0x42 || c === 0x44) continue; // já conhecidos
+        add(G, 'Ícone ' + hx(c) + ' no meio e no canto', 'Que desenho aparece no meio e no canto (ou nada)', { 2: c, 3: 0, 4: c, 7: c, num: c + ' m' });
+      }
+      return out;
+    }
+    var A = 'Referência', B = 'Campo livre (bytes 8 e 9)', C = 'Byte 10 (sempre 41 até hoje)', D = 'Bytes 14 a 17 (sempre zero até hoje)',
+      E = 'Unidade da distância grande (byte 5)', F = 'Valores da distância grande', H = 'Preenchimento da seta (byte 6)',
+      I = 'Linha de baixo (bytes 11 a 13)', J = 'Ícone do canto (byte 7)', K = 'Telas especiais';
+    var where = 'Se aparece algum número novo, onde, e com que unidade';
+    add(A, 'Tela base: seta reta, distância = nº do passo, canto, campo livre e linha de baixo vazios', 'Tela de comparação para os outros passos');
+    add(B, 'Livre = 123, canto com o ícone 3C', where, mix(free(123), { 7: 0x3C }));
+    add(B, 'Livre = 123, canto vazio', where + ' (sem ícone no canto)', free(123));
+    add(B, 'Livre = 456, canto 15 (virar à direita), linha de baixo 789 m', 'Onde ficam 456 e 789', mix(free(456), { 7: 0x15, 11: 789 >> 8, 12: 789 & 0xFF, 13: 1 }));
+    add(B, 'Livre = 5, canto 3C', where, mix(free(5), { 7: 0x3C }));
+    add(B, 'Livre = 999, canto 3C', where, mix(free(999), { 7: 0x3C }));
+    add(B, 'Livre = 1000, canto 3C', 'Se vira km ou continua em metros', mix(free(1000), { 7: 0x3C }));
+    add(B, 'Livre = 2500, canto 3C', 'Se mostra 2500, 2.5 ou outra coisa', mix(free(2500), { 7: 0x3C }));
+    add(B, 'Livre = 0, canto 3C', 'Se mostra 0 ou fica vazio', mix(free(0), { 7: 0x3C }));
+    add(B, 'Livre = 65534 (FF FE), canto 3C', where, mix(free(65534), { 7: 0x3C }));
+    add(B, 'Byte 8 = 123, byte 9 = FF, canto 3C', 'Se os dois bytes são campos separados', { 8: 123, 9: 0xFF, 7: 0x3C });
+    add(B, 'Byte 8 = FF, byte 9 = 123, canto 3C', 'Se os dois bytes são campos separados', { 8: 0xFF, 9: 123, 7: 0x3C });
+    [0x00, 0x01, 0x02, 0x40, 0x42, 0xFF].forEach(function (v) {
+      add(C, 'Byte 10 = ' + hx(v) + ', livre = 123, canto 3C, linha de baixo 45 m', 'O que muda em relação ao passo 2 (unidade, campo que some ou aparece)', mix(free(123), { 7: 0x3C, 10: v, 11: 0, 12: 45, 13: 1 }));
+    });
+    add(D, 'Byte 14 = 20 (na bússola seria Leste)', 'Se aparece bússola ou letra junto da seta', { 14: 0x20 });
+    add(D, 'Byte 15 = 123', where, { 15: 123 });
+    add(D, 'Byte 16 = 123', where, { 16: 123 });
+    add(D, 'Byte 17 = 123', where, { 17: 123 });
+    [0, 1, 2, 3, 4, 5, 6, 0xFF].forEach(function (u) {
+      add(E, 'Distância grande 123 com unidade ' + hx(u), 'Como o número aparece e que unidade vem escrita (m, km, nada?)', { 3: 0, 4: 123, 5: u, num: '123 + unidade ' + hx(u) });
+    });
+    [[0, 1, '0 m'], [999, 1, '999 m'], [1000, 1, '1000 em metros'], [5, 2, '0,5 km'], [229, 2, '22,9 km'], [1234, 2, '123,4 km'], [9999, 2, '999,9 km']].forEach(function (x) {
+      add(F, 'Distância grande ' + x[0] + ' com unidade ' + x[1] + ' (esperado ' + x[2] + ')', 'Como o número é escrito', { 3: x[0] >> 8, 4: x[0] & 0xFF, 5: x[1], num: x[2] });
+    });
+    [0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x01, 0x51].forEach(function (v) {
+      add(H, 'Byte 6 = ' + hx(v) + (v & 1 ? ' (noite)' : ' (dia)'), 'Como a seta, o aro ou o fundo mudam', { 6: v });
+    });
+    [0, 1, 2, 3, 4, 5].forEach(function (u) {
+      add(I, 'Linha de baixo 00 2D ' + hx(u) + ' (valor 45, tipo ' + u + ')', 'Se vira hora 0:45, 45 m, 4,5 km ou outra coisa', { 11: 0, 12: 45, 13: u });
+    });
+    add(I, 'Linha de baixo = hora 13:45', 'Formato da hora (24 h?)', { 11: 13, 12: 45, 13: 0 });
+    add(I, 'Linha de baixo = hora 23:59', 'Formato da hora', { 11: 23, 12: 59, 13: 0 });
+    add(I, 'Linha de baixo = 9:05 com marca AM (49 05 00)', 'Se aparece AM', { 11: 0x49, 12: 5, 13: 0 });
+    add(I, 'Linha de baixo = 9:05 com marca PM (89 05 00)', 'Se aparece PM', { 11: 0x89, 12: 5, 13: 0 });
+    add(I, 'Linha de baixo = 30,0 km (01 2C 02)', 'Como a distância em km é escrita', { 11: 1, 12: 0x2C, 13: 2 });
+    add(J, 'Canto = 15 (virar à direita)', 'Tamanho e posição do ícone do canto', { 7: 0x15 });
+    add(J, 'Canto = 00 (chegada)', 'Desenho no canto', { 7: 0x00 });
+    add(J, 'Canto = 44 (bateria fraca)', 'Desenho no canto', { 7: 0x44 });
+    add(K, 'Radar como o app manda hoje: 250 m, canto 3C, linha de baixo 60', 'Como fica o aviso de radar atual', { 3: 0, 4: 250, 7: 0x3C, 11: 0, 12: 60, 13: 1, num: '250 m' });
+    add(K, 'Rota iniciada (ícone grande 45)', 'O que o Pod desenha', {}, [0x10, 0x11, 0x45, 0, 0, 1, 0, 0xFF, 0xFF, 0xFF, 0x41, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0]);
+    add(K, 'Recalculando (1C e o resto zero)', 'O que o Pod desenha', {}, [0x10, 0x11, 0x1C, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    add(K, 'Tela ociosa do app oficial (3C, unidade 04, byte 6 = 40, canto 15, linha de baixo 00 04 03)', 'O que aparece em cada campo', {}, [0x10, 0x11, 0x3C, 0, 0, 4, 0x40, 0x15, 0, 0, 0x41, 0, 4, 3, 0, 0, 0, 0]);
+    add(K, 'Bússola apontando Norte, dia', 'Tela da bússola', {}, podCompass(0, false).slice(0, 18));
+    add(K, 'Bússola apontando Norte, noite', 'Diferença do modo noite', {}, podCompass(0, true).slice(0, 18));
+    add(K, 'Bússola Norte com distância 77 m e linha de baixo 88 m', 'Se a bússola mostra números', {}, [0x10, 0x11, 0x41, 0, 77, 1, 0, 0xFF, 0, 0, 0, 0, 88, 1, 0x10, 0, 0, 0]);
+    add(K, 'Tela base de novo (antes da chamada)', 'Comparação para o próximo passo');
+    add(K, 'Ícone de chamada (pacote 40 05)', 'Onde o telefone aparece e se a seta continua na tela', {}, [0x40, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    add(K, 'Tela base de novo (depois da chamada)', 'Se o ícone de chamada some');
+    return out;
+  }
+  var Tripper = { crc16: crc16, withCrc: withCrc, dist: podDist, ring: podRing, nav: podNav, compass: podCompass, sector: podSector, testSteps: podTestSteps,
     STRAIGHT: 0x09, DEPART: 0x3C, REROUTE: 0x1C };
 
 
