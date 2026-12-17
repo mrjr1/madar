@@ -9,11 +9,15 @@ URL = 'https://github.com/Murkiriel/pardal/releases/latest/download/pardal-SP.zi
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
 csv.field_size_limit(1 << 30)
 
-def main():
-    if len(sys.argv) > 1:
-        raw = open(sys.argv[1], 'rb').read()
-    else:
-        raw = urllib.request.urlopen(URL, timeout=120).read()
+def main(raw=None, out=None):
+    global OUT
+    if out:
+        OUT = out
+    if raw is None:
+        if len(sys.argv) > 1:
+            raw = open(sys.argv[1], 'rb').read()
+        else:
+            raw = urllib.request.urlopen(URL, timeout=120).read()
     z = zipfile.ZipFile(io.BytesIO(raw))
     name = next(n for n in z.namelist() if n.endswith('limites_trechos.csv'))
     text = io.TextIOWrapper(z.open(name), encoding='utf-8')
