@@ -101,6 +101,7 @@ body.over .sign{animation:pulse 1s infinite alternate}
 .eta{flex:1}
 .eta b{display:block;font-size:17px;line-height:1.2}
 .eta small{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn:disabled{opacity:.55}
 .btn{min-height:52px;border:0;border-radius:16px;background:var(--red);color:var(--paper);font-weight:700;font-size:17px;cursor:pointer;padding:0 18px}
 .btn.alt{background:rgba(255,250,229,.14);font-size:15px}
 .btn.stop{background:var(--blue)}
@@ -578,6 +579,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <div class="pbody">
     <p class="help">Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.</p>
     <div class="opts"><button class="btn alt" id="refresh" type="button">Atualizar base de radares</button></div>
+    <p class="help" id="refreshInfo" role="status" aria-live="polite"></p>
+    <p class="help">O app confere sozinho ao abrir. A base do Pardal sai uma vez por dia, de madrugada.</p>
   </div>
 </section>
 
@@ -588,6 +591,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
 {
 const RAW = 'https://raw.githubusercontent.com/murkiriel/pardal/HEAD/';
 const FILES = { radars: 'estados/SP/radares.csv' };
+// Base diária: cópia da release mais nova do Pardal, publicada todo dia na branch "dados" deste repositório
+const BASE = 'https://raw.githubusercontent.com/mrjr1/madar/dados/';
 let PZ = null, CAMS = null; // extras do Pardal: trechos de radar portátil e câmeras de outras infrações
 const secState = {}, movState = {}, camState = new Map();
 const $ = id => document.getElementById(id);
@@ -711,71 +716,105 @@ async function getFile(cache, url, sha, metaKey, meta, force, label, total, onPr
   meta[metaKey] = sha; return blob;
 }
 // Extras pequenos do Pardal (radar portátil e câmeras): conferidos pelo sha256 do catálogo; sem rede, usa a cópia salva
-async function loadExtras(cache, meta, sp, force){
-  const one = async (entry, key, parse) => {
+async function loadExtras(cache, meta, src, force){
+  const one = async (key, parse) => {
     try{
-      let blob = null;
-      if (sp && sp[entry]){ blob = await getFile(cache, RAW+sp[entry].file, sp[entry].sha256, key, meta, force, entry, sp[entry].bytes, ()=>{}); meta[key+'f'] = sp[entry].file; }
-      else if (cache && meta[key+'f']){ const hit = await cache.match(RAW+meta[key+'f']); if (hit) blob = await hit.blob(); }
+      let blob = null; const f = src && src[key];
+      if (f){ blob = await getFile(cache, f.url, f.sha, key, meta, force, key, f.bytes, ()=>{}); meta[key+'u'] = f.url; }
+      else if (cache){ const u = meta[key+'u'] || (meta[key+'f'] && RAW+meta[key+'f']); const hit = u && await cache.match(u); if (hit) blob = await hit.blob(); }
       return blob ? parse(await blob.text()) : null;
-    }catch(e){ console.warn('extra', entry, e); return null; }
+    }catch(e){ console.warn('extra', key, e); return null; }
   };
-  PZ = await one('portable_radar', 'p', Core.parsePortable) || PZ;
-  CAMS = await one('enforcement_cameras', 'c', Core.parseCams) || CAMS;
+  PZ = await one('p', Core.parsePortable) || PZ;
+  CAMS = await one('c', Core.parseCams) || CAMS;
   try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
 }
-async function loadData(force){
+// De onde vem a base: 1º a cópia diária (branch "dados"); se ela falhar, os arquivos soltos do Pardal + trechos do site
+async function dataSource(DATA){
+  const j = async u => { const r = await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(), {cache:'no-store'}); if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); };
+  try{
+    const b = await j(BASE+'base-SP.json'), f = k => b.files[k] && { url: BASE+b.files[k].file, sha: b.files[k].sha256, bytes: b.files[k].bytes };
+    if (!b.files.r || !b.files.s) throw new Error('índice incompleto');
+    return { built: b.built_at, r: f('r'), s: f('s'), p: f('p'), c: f('c') };
+  }catch(e){ console.warn('base diária indisponível, usando o Pardal direto', e); }
+  const [cat, seg] = await Promise.all([ j(RAW+'catalogo.json'), j(DATA+'trechos-SP.json') ]);
+  const sp = cat.ufs.SP, f = e => sp[e] && sp[e].file && { url: RAW+sp[e].file, sha: sp[e].sha256, bytes: sp[e].bytes };
+  return { built: sp.built_at, r: { url: RAW+FILES.radars, sha: sp.cameras.sha256, bytes: sp.cameras.bytes },
+    s: { url: DATA+'trechos-SP.bin.gz', sha: seg.sha256, bytes: seg.gz_bytes }, p: f('portable_radar'), c: f('enforcement_cameras') };
+}
+const fmtBase = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : ''; };
+// manual = toque em "Atualizar base": devolve o que aconteceu, para o botão mostrar
+async function loadData(force, manual){
   let meta = {}; try{ meta = JSON.parse(localStorage.getItem('radar-sp-meta')||'{}'); }catch(e){}
   let cache = null; try{ if ('caches' in window) cache = await caches.open('radar-sp-data'); }catch(e){ cache = null; } // no app iOS pode não existir
   const DATA = NATIVE ? 'https://mrjr1.github.io/madar/data/' : new URL('data/', location.href).href;
-  const RURL = RAW+FILES.radars, SURL = DATA+'trechos-SP.bin.gz';
-  let rBlob = null, sBlob = null, catSP = null;
+  const info = t => { $('dataInfo').textContent = t; if (manual) $('refreshInfo').textContent = t; };
+  const before = meta.built || null;
+  let rBlob = null, sBlob = null, src = null, res = { ok:false, changed:false, built: before };
   try{
-    $('dataInfo').textContent = 'Conferindo se há base nova…';
-    const [cat, seg] = await Promise.all([
-      fetch(RAW+'catalogo.json',{cache:'no-store'}).then(r=>r.json()),
-      fetch(DATA+'trechos-SP.json',{cache:'no-store'}).then(r=>r.json()) ]);
-    const sp = catSP = cat.ufs.SP, total = sp.cameras.bytes + seg.gz_bytes, got=[0,0];
-    const prog = i => n => { got[i]=n; const s=got[0]+got[1]; if (s>0){ setBar(Math.min(1,s/total)); $('dataInfo').textContent = `Baixando base de SP: ${(s/1e6).toFixed(1)} de ${(total/1e6).toFixed(1)} MB`; } };
+    info('Conferindo se há base nova…');
+    src = await dataSource(DATA);
+    if (manual && R && S && meta.r===src.r.sha && meta.s===src.s.sha){ // nada mudou: não precisa baixar nem preparar de novo
+      meta.built = src.built; try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
+      loadExtras(cache, meta, src, false); showBase(meta);
+      return { ok:true, changed:false, built: src.built };
+    }
+    const total = src.r.bytes + src.s.bytes, got=[0,0];
+    const changed = meta.r!==src.r.sha || meta.s!==src.s.sha, isNew = changed && !!before, nd = fmtBase(src.built);
+    const prog = i => n => { got[i]=n; const t=got[0]+got[1]; if (t>0){ const f = Math.min(1,t/total); setBar(f);
+      info(isNew ? `Nova base encontrada${nd ? ' ('+nd+')' : ''}. Atualizando: ${Math.round(f*100)}%` : `Baixando base de SP: ${(t/1e6).toFixed(1)} de ${(total/1e6).toFixed(1)} MB`); } };
+    if (isNew) info(`Nova base encontrada${nd ? ' ('+nd+')' : ''}. Atualizando…`);
     [rBlob, sBlob] = await Promise.all([
-      getFile(cache, RURL, sp.cameras.sha256, 'r', meta, force, 'radares', sp.cameras.bytes, prog(0)),
-      getFile(cache, SURL, seg.sha256, 's', meta, force, 'trechos', seg.gz_bytes, prog(1)) ]);
-    meta.built = sp.built_at; meta.segBuilt = seg.built_at;
+      getFile(cache, src.r.url, src.r.sha, 'r', meta, force, 'radares', src.r.bytes, prog(0)),
+      getFile(cache, src.s.url, src.s.sha, 's', meta, force, 'trechos', src.s.bytes, prog(1)) ]);
+    // apaga do aparelho a cópia do endereço antigo, se a origem mudou
+    if (cache) for (const [k,old] of [['r', meta.ru || RAW+FILES.radars], ['s', meta.su || DATA+'trechos-SP.bin.gz']]) if (old!==src[k].url) try{ await cache.delete(old); }catch(e){}
+    meta.built = src.built; meta.ru = src.r.url; meta.su = src.s.url;
     try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
-  }catch(e){ console.warn('sem rede ou falha ao conferir', e); }
+    res = { ok:true, changed, built: src.built };
+  }catch(e){ console.warn('sem rede ou falha ao conferir', e); res.error = e.message || String(e); rBlob = sBlob = null; }
   if (!rBlob || !sBlob){
+    if (manual && R && S){ setBar(null); showBase(meta); return res; } // falhou, mas a base que já está carregada continua valendo
+    const RURL = meta.ru || RAW+FILES.radars, SURL = meta.su || DATA+'trechos-SP.bin.gz';
     let a = cache && await cache.match(RURL), b = cache && await cache.match(SURL);
     if ((!a || !b) && NATIVE){ // cópia que vem dentro do app
       try{ a = await fetch('data/radares-SP.csv'); b = await fetch('data/trechos-SP.bin.gz'); if(!a.ok||!b.ok) a=b=null; meta.built = meta.built || null; }catch(e){ a=b=null; }
     }
-    if (!a || !b){ setBar(null); $('dataInfo').textContent = 'Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'; return; }
+    if (!a || !b){ setBar(null); info('Sem base salva e sem internet. Conecte-se uma vez para baixar a base de SP (cerca de 3,5 MB).'); return res; }
     rBlob = await a.blob(); sBlob = await b.blob();
   }
-  loadExtras(cache, meta, catSP, force); // opcionais: se falharem, o app segue sem eles
-  setBar(1); $('dataInfo').textContent = 'Preparando…';
+  loadExtras(cache, meta, src, force); // opcionais: se falharem, o app segue sem eles
+  setBar(1); info(res.changed && before ? 'Nova base baixada. Preparando…' : 'Preparando…');
   const radars = await rBlob.text(), seg = await sBlob.arrayBuffer();
   const done = d => {
     R = Core.buildIndex(d.R); S = Core.indexSegments(d.S); setBar(null);
     try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
     if (mapOn){ mapRad = null; mapRadars(opt(), true); }
-    const dt = meta.built ? new Date(meta.built) : null, age = dt ? Math.floor((Date.now()-dt)/864e5) : null;
-    $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (dt ? ` · base de ${dt.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
+    showBase(meta); ready(res);
   };
+  let ready; const whenReady = new Promise(r => ready = r);
   // Na thread da tela, caso o worker não rode (no app iOS, workers podem falhar no endereço capacitor://)
   const inline = async () => {
     try{
       let buf = seg; const u8 = new Uint8Array(buf, 0, 2);
       if (u8[0]===0x1f && u8[1]===0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
       done({ R: Core.parseRadars(radars), S: Core.parseSegments(buf) });
-    }catch(err){ setBar(null); $('dataInfo').textContent = 'Erro ao preparar a base: '+(err.message||err); }
+    }catch(err){ setBar(null); info('Erro ao preparar a base: '+(err.message||err)); res.ok = false; res.error = err.message||String(err); ready(res); }
   };
-  if (NATIVE || typeof Worker==='undefined') return inline();
-  let w; try{ w = new Worker('worker.js'); }catch(e){ return inline(); }
+  if (NATIVE || typeof Worker==='undefined'){ inline(); return whenReady; }
+  let w; try{ w = new Worker('worker.js'); }catch(e){ inline(); return whenReady; }
   let fell = false; const fall = () => { if (fell) return; fell = true; try{ w.terminate(); }catch(e){} inline(); };
   const timer = setTimeout(fall, 15000);
   w.onmessage = e => { clearTimeout(timer); if (fell) return; w.terminate(); if (e.data.error) return fall(); done(e.data); };
   w.onerror = () => { clearTimeout(timer); fall(); };
   w.postMessage({ radars, seg: seg.slice(0) });
+  return whenReady;
+}
+function showBase(meta){
+  if (!R) return;
+  const dt = meta.built ? new Date(meta.built) : null, age = dt ? Math.floor((Date.now()-dt)/864e5) : null;
+  $('dataInfo').textContent = `${R.lat.length.toLocaleString('pt-BR')} radares ativos em SP` + (dt ? ` · base de ${dt.toLocaleDateString('pt-BR')}` : '') + (age>21 ? ' (antiga: conecte-se para atualizar)' : '');
+  $('refreshInfo').textContent = dt ? `Base no aparelho: ${dt.toLocaleDateString('pt-BR')} · ${R.lat.length.toLocaleString('pt-BR')} radares ativos` : '';
 }
 
 /* ---------- GPS ---------- */
@@ -1574,7 +1613,16 @@ $('sim').addEventListener('click', ()=>{
   $('simT').textContent='Parar a simulação'; $('go').textContent='Parar'; $('go').className='btn stop'; say(route ? 'Simulação da rota ligada.' : 'Simulação ligada. Vou passar por 10 radares.',1);
 });
 $('testVoice').addEventListener('click', async ()=>{ unlockAudio(); if (!voice) await pickVoice(); say('Radar em 500 metros. Limite 60.', 1, 'test'); });
-$('refresh').addEventListener('click', ()=>loadData(true));
+$('refresh').addEventListener('click', async ()=>{
+  const b = $('refresh'), label = b.textContent; if (b.disabled) return;
+  b.disabled = true; b.textContent = 'Conferindo…';
+  let r; try{ r = await loadData(false, true); }catch(e){ r = { ok:false, error: e.message||String(e) }; }
+  b.disabled = false; b.textContent = label;
+  const d = fmtBase(r && r.built);
+  $('refreshInfo').textContent = !r || !r.ok
+    ? 'Não deu para conferir agora (sem internet?). ' + (d ? `Continua valendo a base de ${d}.` : '')
+    : r.changed ? `Base atualizada. Última versão: ${d}.` : `Base já está atualizada. Última versão: ${d}.`;
+});
 
 // sem zoom por gesto de pinça ou dois toques
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev, e=>e.preventDefault(), { passive:false }));
