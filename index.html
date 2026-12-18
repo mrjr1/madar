@@ -818,7 +818,7 @@ function showBase(meta){
 }
 
 /* ---------- GPS ---------- */
-const bgStats = { fixes:0, says:0 };
+const bgStats = { fixes:0, says:0 }, GPS_BAD_M = 100, GPS_MAX_MS = 70; // acima disso (precisão em m, velocidade em m/s = 252 km/h) a leitura é descartada
 function onPos(p){
   if (document.hidden) bgStats.fixes++;
   const c = p.coords, now = p.timestamp || Date.now();
@@ -827,6 +827,8 @@ function onPos(p){
   if (lastFix){
     const d = Core.dist(lastFix.lat,lastFix.lng,c.latitude,c.longitude), dt = (now-lastFix.t)/1000;
     if (speed==null && dt>0) speed = d/dt;
+    // leitura sem valor (saída de túnel: precisão de centenas de metros, salto de posição): não avisa nada com ela; a 1ª leitura sempre vale
+    if (c.accuracy>GPS_BAD_M || (speed||0)>GPS_MAX_MS){ $('gpsPill').textContent = 'GPS fraco'; $('gpsPill').className = 'pill warn'; return; }
     if (h==null && d>8) h = Core.bearing(lastFix.lat,lastFix.lng,c.latitude,c.longitude);
     limTravel += d;
   }
@@ -876,7 +878,9 @@ function tick(){
 
   mapRadars(o);
   // radares
-  const ahead = Core.radarsAhead(R, fix, 1200).filter(r=>r.kind!==2 || o.redLight);
+  // só radares no caminho: com rota (e em cima dela), os que ficam junto da rota; sem rota ou fora dela, os das vias à frente
+  const way = nav && offN===0 ? { route: nav.flat || (nav.flat = nav.pts.flat()) } : { S };
+  const ahead = Core.radarsAhead(R, fix, 1200, way).filter(r=>r.kind!==2 || o.redLight);
   o.roadLim = curLim ? curLim.lim : 0; // radar sem limite na base: vale o da via
   // trecho de velocidade média: início, média durante e fim
   const sec = Core.sectionTrack(R, fix, secState, o, Date.now()); sec.says.forEach(a=>say(a.text, a.level, 'radar'));

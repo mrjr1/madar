@@ -164,7 +164,7 @@
         var s = d + pen + [0, 5, 15][f & 3];
         if (prev && prev.line === line) s -= 12; else if (prev && prev.lim === lim) s -= 4;
         if (kmh > lim + 30) s += 12; // muito acima do limite: provavelmente é a via ao lado
-        if (s < bs) { bs = s; best = { lim: lim, flag: f & 3, line: line, d: d }; }
+        if (s < bs) { bs = s; best = { lim: lim, flag: f & 3, line: line, d: d, v: v }; }
       }
     }
     return best;
@@ -182,16 +182,69 @@
     Rd.limVia = via; return c;
   }
 
-  /* Radares à frente: até `ahead` metros, dentro de um cone do rumo e no sentido fiscalizado. */
-  function radarsAhead(Rd, pos, ahead) {
-    var out = [];
+  /* Vias à frente (para dizer se um radar está mesmo no caminho, e não numa via paralela).
+   * Parte do trecho onde a moto está e segue no sentido do rumo por até `ahead` metros, continuando pelas vias ligadas
+   * (vértice em comum) que não peçam virar mais de TURN_MAX graus nem entrar na contramão.
+   * Devolve os segmentos percorridos como pares de vértices [a, b, a, b, ...], ou null se a posição não encaixa em via nenhuma. */
+  var TURN_MAX = 50; // ponytail: não segue conversões; radar depois de uma esquina só avisa depois de virar (com rota, vale a rota)
+  var ROUTE_M = 40, ROAD_M = 30; // distância máxima do radar à rota e à via seguida
+  function roadAhead(S, pos, ahead) {
+    if (pos.heading == null) return null;
+    var m = matchSegment(S, { lat: pos.lat, lng: pos.lng, heading: pos.heading, moving: true, acc: pos.acc, speed: pos.speed }, null);
+    if (!m) return null;
+    var nv = S.vLat.length, out = [], seen = {}, todo = [];
+    function sb(a, b) { return bearing(S.vLat[a] / 1e5, S.vLng[a] / 1e5, S.vLat[b] / 1e5, S.vLng[b] / 1e5); }
+    function sl(a, b) { return dist(S.vLat[a] / 1e5, S.vLng[a] / 1e5, S.vLat[b] / 1e5, S.vLng[b] / 1e5); }
+    function same(a, b) { return Math.abs(S.vLat[a] - S.vLat[b]) <= 1 && Math.abs(S.vLng[a] - S.vLng[b]) <= 1; }
+    var u = m.v, fwd = angDiff(sb(u, u + 1), pos.heading) <= 90, a0 = fwd ? u : u + 1;
+    todo.push([a0, fwd ? u + 1 : u, ahead + dist(pos.lat, pos.lng, S.vLat[a0] / 1e5, S.vLng[a0] / 1e5)]);
+    while (todo.length && out.length < 6000) {
+      var e = todo.pop(), a = e[0], b = e[1], k = a < b ? a * 2 : b * 2 + 1;
+      if (seen[k] >= e[2]) continue;
+      if (!seen[k]) out.push(a, b);
+      seen[k] = e[2];
+      var left = e[2] - sl(a, b); if (left <= 0) continue;
+      var hb = sb(a, b), ci = S.cell.get(key(S.vLat[b] / 1e5, S.vLng[b] / 1e5)); if (ci === undefined) continue;
+      for (var q = S.cs[ci]; q < S.cs[ci + 1]; q++) for (var x = S.segs[q], xe = x + 1; x <= xe; x++) {
+        if (!same(x, b)) continue;
+        for (var y = x + 1; y >= x - 1; y -= 2) {
+          if (y < 0 || y >= nv || S.vLine[y] !== S.vLine[x]) continue;
+          if (y < x && (S.flag[S.vLine[x]] & 4)) continue; // contramão
+          if (same(y, x) || angDiff(sb(x, y), hb) > TURN_MAX) continue;
+          todo.push([x, y, left]);
+        }
+      }
+    }
+    return out;
+  }
+  // Distância (m) de um ponto aos segmentos devolvidos por roadAhead
+  function roadDist(S, road, lat, lng) {
+    var best = 1e9, p = [0, 0, 0, 0];
+    for (var i = 0; i < road.length; i += 2) {
+      p[0] = S.vLat[road[i]] / 1e5; p[1] = S.vLng[road[i]] / 1e5; p[2] = S.vLat[road[i + 1]] / 1e5; p[3] = S.vLng[road[i + 1]] / 1e5;
+      var d = distToLine(p, lat, lng); if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /* Radares à frente: até `ahead` metros, dentro de um cone do rumo, no sentido fiscalizado e no caminho da moto.
+   * way (opcional) diz qual é o caminho: { route: [lat, lng, ...] } = só radares a até ROUTE_M da rota;
+   * { S: trechos } = sem rota (ou fora dela), só radares a até ROAD_M das vias à frente (roadAhead).
+   * Sem way, ou se a posição não encaixa em via nenhuma, vale só o cone. */
+  function radarsAhead(Rd, pos, ahead, way) {
+    var out = [], road;
     if (pos.heading == null) return out;
     near(Rd, pos.lat, pos.lng, ahead, function (i, d) {
       var b = bearing(pos.lat, pos.lng, Rd.lat[i], Rd.lng[i]);
       var cone = d < 60 ? 70 : d < 200 ? 40 : 25; // mais tolerante quando já está perto
       if (angDiff(b, pos.heading) > cone) return;
       var rd = Rd.dir[i];
-      if (rd >= 0 && pos.accurate && pos.moving && angDiff(rd, pos.heading) > 60) return; // outro sentido
+      if (rd >= 0 && angDiff(rd, pos.heading) > 60) return; // outro sentido (vale também com GPS ruim ou devagar: o rumo é o mesmo do cone)
+      if (way && way.route) { if (distToLine(way.route, Rd.lat[i], Rd.lng[i]) > ROUTE_M) return; }
+      else if (way && way.S) {
+        if (road === undefined) road = roadAhead(way.S, pos, ahead);
+        if (road && roadDist(way.S, road, Rd.lat[i], Rd.lng[i]) > ROAD_M) return;
+      }
       out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i], len: Rd.len ? Rd.len[i] : 0, via: Rd.limVia ? Rd.limVia[i] : 0 });
     });
     out.sort(function (a, b) { return a.d - b.d; });
@@ -662,6 +715,6 @@
   }
 
 
-  var api = { sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  var api = { sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
