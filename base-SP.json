@@ -1,0 +1,28 @@
+{
+ "built_at": "2026-12-19T12:40:11Z",
+ "radars": 5293,
+ "release": "https://github.com/murkiriel/pardal/releases/download/dados-2026-12-19/",
+ "files": {
+  "r": {
+   "file": "radares-SP.csv",
+   "sha256": "8c4155ce858d6a252c1d6133879e3930cbbf670d1d2169cc6fb9f5090b2600ac",
+   "bytes": 232518
+  },
+  "p": {
+   "file": "radar_portatil-SP.csv",
+   "sha256": "d89bcfb6e276e391cab72112abf715de28a64022ab3fa7af2f0fe51545693d4b",
+   "bytes": 33417
+  },
+  "c": {
+   "file": "cameras-SP.csv",
+   "sha256": "2d95355b5cd23c416bff2b167865388487492743c2b0ffcb4f6954ecbd68eb80",
+   "bytes": 66792
+  },
+  "s": {
+   "file": "trechos-SP.bin.gz",
+   "sha256": "beb5a6241be79baafe4ab49f0f1f88fd39d196b9bd61a99c6669bc876f71cd27",
+   "bytes": 3294100
+  }
+ },
+ "source": "Pardal (ODbL): https://github.com/Murkiriel/pardal"
+}
