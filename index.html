@@ -499,11 +499,13 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <select id="oTripNight"><option value="auto" selected>Automático (18h às 6h)</option><option value="day">Sempre dia</option><option value="night">Sempre noite</option></select></label>
     <label class="row">Preencher a seta ao chegar na curva
       <select id="oTripFill"><option value="95" selected>Nos últimos 95 m (igual ao app oficial)</option><option value="200">Nos últimos 200 m</option><option value="300">Nos últimos 300 m</option><option value="500">Nos últimos 500 m</option><option value="0">Não preencher</option></select></label>
+    <label class="row">Acima do limite, a seta do Tripper
+      <select id="oTripOver"><option value="blink" selected>Pisca em vermelho</option><option value="yellow">Fica amarela</option><option value="off">Não muda</option></select></label>
     <label class="row">Mostrar radar no Tripper <input type="checkbox" id="oTripRad" checked></label>
     <label class="row">Distância do aviso de radar no Tripper
       <select id="oTripRadD"><option value="200">200 m</option><option value="300" selected>300 m</option><option value="500">500 m</option></select></label>
     <label class="row">Ícone do radar no canto
-      <select id="oTripIco"><option value="3C" selected>Seta de partida (atual)</option><option value="00">Chegada (marcador)</option><option value="1C">Recalculando (setas em círculo)</option><option value="44">Bateria fraca</option><option value="42">Sem sinal de dados</option><option value="3E">Balsa</option><option value="3F">Trem</option><option value="1B">Junção</option><option value="1A">Retorno</option></select></label>
+      <select id="oTripIco"><option value="3C" selected>Marcador de mapa</option><option value="00">Marcador de chegada</option><option value="1C">Recalculando (setas em círculo)</option><option value="42">Sem sinal de dados</option><option value="3E">Balsa</option><option value="3F">Trem</option><option value="1B">Junção</option><option value="1A">Retorno</option></select></label>
     <div class="lhead">Teste e pareamento</div>
     <label class="row">Testar ícone (código hex) <input id="tripIcon" value="09" maxlength="2" inputmode="text" style="width:4.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-transform:uppercase"></label>
     <label class="row">Testar no canto (como o radar) <input type="checkbox" id="tripCorner"></label>
@@ -514,10 +516,10 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <ol class="help">
       <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
       <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com os avisos de radar ligados).</li>
-      <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. Perto de um radar (a 200, 300 ou 500 m, conforme a opção acima), o canto vira o aviso de radar e a linha de baixo mostra a distância até ele.</li>
+      <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. Perto de um radar (a 200, 300 ou 500 m, conforme a opção acima), o canto vira um marcador vermelho e a linha de baixo mostra a distância até ele. Acima do limite da via, a seta pisca ou fica amarela.</li>
       <li><b>Sem rota</b>, com os avisos de radar ligados, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
       <li>Para testar parado: escolha um destino e, no menu, toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
-      <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. O aro acende quando você passa do limite.</li>
+      <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. A seta pisca ou fica amarela quando você passa do limite.</li>
       <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
     </ol>
   </div></div>
@@ -603,7 +605,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripRadD','oAuto','oClip'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oAuto','oClip'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -922,21 +924,22 @@ function podSend(bytes){
 function podUpdate(kmh, over, n){
   if (!TRIP || !$('oTrip').checked || Date.now() < podTestUntil) return;
   const T = Core.Tripper, hr = new Date().getHours(), nm = $('oTripNight').value, night = nm==='night' || (nm==='auto' && (hr >= 18 || hr < 6)), mode = $('oTripScr').value,
-    fill = +$('oTripFill').value, rIco = parseInt($('oTripIco').value, 16), // preenchimento da seta e ícone do radar (Menu › Tripper Pod)
+    fill = +$('oTripFill').value, rIco = parseInt($('oTripIco').value, 16), ov = over ? ({ blink:0x40, yellow:0x50 })[$('oTripOver').value] || 0 : 0, // acima do limite: seta piscando (40) ou amarela (50)
+    // preenchimento da seta e ícone do radar (Menu › Tripper Pod)
     radD = +$('oTripRadD').value || 300; // a quantos metros o radar aparece no Pod (200, 300 ou 500)
   if (!fix || (watchId==null && !sim)) return podSend(null);
   if (navInfo){ // rota: a seta é a tela principal; o radar entra no canto e na linha de baixo
     const radar = $('oTripRad').checked && n && n.d <= radD && !navInfo.wait, bot = $('oTripBot').value;
-    return podSend(T.nav({ icon: navInfo.icon, dist: navInfo.dist, ring: navInfo.wait || navInfo.done ? 0 : T.ring(navInfo.dist, fill),
-      next: radar ? rIco : navInfo.next, night,
+    return podSend(T.nav({ icon: navInfo.icon, dist: navInfo.dist, ring: navInfo.wait || navInfo.done ? 0 : T.ring(navInfo.dist, fill) || ov, // perto da curva o preenchimento da seta tem prioridade
+      next: radar ? rIco : navInfo.next, cornerRed: radar, night,
       // linha de baixo: distância até o radar quando há um por perto; senão, o que foi escolhido nos ajustes
       bottom: radar ? n.d : bot==='dist' && navInfo.remain!=null ? navInfo.remain : null,
       eta: radar || bot==='dist' ? null : bot==='left' ? navInfo.left : navInfo.eta }));
   }
   if ($('oTripRad').checked && n && n.d <= radD) // radar: distância até ele, aro acendendo, seta pequena de aviso
-    return podSend(T.nav({ icon: T.STRAIGHT, dist: n.d, ring: T.ring(n.d, fill), next: rIco, bottom: n.lim || null, night }));
+    return podSend(T.nav({ icon: T.STRAIGHT, dist: n.d, ring: T.ring(n.d, fill) || ov, next: rIco, cornerRed: true, bottom: n.lim || null, night }));
   if (mode === 'speed')
-    return podSend(T.nav({ icon: T.STRAIGHT, dist: kmh, ring: over ? 0x50 : 0, next: null, bottom: curLim ? curLim.lim : null, night }));
+    return podSend(T.nav({ icon: T.STRAIGHT, dist: kmh, ring: ov, next: null, bottom: curLim ? curLim.lim : null, night }));
   if (mode === 'compass'){ podSec = T.sector(fix.heading, podSec); return podSend(T.compass(podSec, night)); }
   podSend(null);
 }
@@ -970,7 +973,7 @@ if (TRIP){
   TRIP.addListener('log', e=>console.log('[Tripper]', e.line));
   document.addEventListener('visibilitychange', askPin);
   $('oTrip').addEventListener('change', ()=>{ podLast = null; if ($('oTrip').checked) TRIP.start(); else TRIP.stop(); podShow($('oTrip').checked ? podState : 'desligado'); });
-  ['oTripScr','oTripRad','oTripRadD','oTripBot','oTripNight','oTripFill','oTripIco'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
+  ['oTripScr','oTripRad','oTripRadD','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
   $('tripForget').addEventListener('click', ()=>{ if (confirm('Esquecer o Tripper? Na próxima conexão ele mostra um PIN novo.')){ podLast = null; TRIP.forget(); } });
   $('tripTest').addEventListener('click', ()=>{
     const code = parseInt($('tripIcon').value, 16);

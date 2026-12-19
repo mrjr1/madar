@@ -457,13 +457,14 @@
     return m <= 10 * k ? 0x50 : m <= 20 * k ? 0x40 : m <= 45 * k ? 0x30 : m <= 70 * k ? 0x20 : m <= 95 * k ? 0x10 : 0;
   }
   /* Tela de navegação (10 11). o: { icon, dist (m), next (ícone pequeno, 0xFF = nada),
-   * ring (0..0x50, padrão pela distância), bottom (m, ou null = vazio), eta ([hora, minuto]), night } */
+   * ring (10/20/30 = faixas vermelhas na haste, 40 = ícone piscando, 50 = ícone amarelo; padrão pela distância), cornerRed (ícone do canto em vermelho), bottom (m, ou null = vazio), eta ([hora, minuto]), night } */
   function podNav(o) {
     var p = [0x10, 0x11, o.icon & 0xFF], d = podDist(o.dist || 0);
     p[3] = d[0]; p[4] = d[1]; p[5] = d[2];
     p[6] = (o.ring != null ? o.ring : podRing(o.dist || 0)) + (o.night ? 1 : 0);
     p[7] = o.next == null ? 0xFF : o.next & 0xFF;
-    p[8] = 0xFF; p[9] = 0xFF; p[10] = 0x41;
+    p[8] = 0xFF; p[9] = 0xFF; // campo livre: o Pod não mostra (visto em vídeo)
+    p[10] = o.cornerRed ? 0x42 : 0x41; // cor do ícone do canto: 41 escuro, 42 vermelho
     if (o.eta) { p[11] = o.eta[0] & 0xFF; p[12] = o.eta[1] & 0xFF; p[13] = 0; } // hora de chegada (24 h)
     else if (o.bottom == null) { p[11] = p[12] = p[13] = 0xFF; } else { var b = podDist(o.bottom); p[11] = b[0]; p[12] = b[1]; p[13] = b[2]; }
     return withCrc(p);
