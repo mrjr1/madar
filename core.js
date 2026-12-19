@@ -188,7 +188,7 @@
    * Devolve os segmentos percorridos como pares de vértices [a, b, a, b, ...], ou null se a posição não encaixa em via nenhuma. */
   var TURN_MAX = 50; // ponytail: não segue conversões; radar depois de uma esquina só avisa depois de virar (com rota, vale a rota)
   var ROUTE_M = 40, ROAD_M = 30; // distância máxima do radar à rota e à via seguida
-  function roadAhead(S, pos, ahead) {
+  function roadAhead(S, pos, ahead, straight) {
     if (pos.heading == null) return null;
     var m = matchSegment(S, { lat: pos.lat, lng: pos.lng, heading: pos.heading, moving: true, acc: pos.acc, speed: pos.speed }, null);
     if (!m) return null;
@@ -205,15 +205,19 @@
       seen[k] = e[2];
       var left = e[2] - sl(a, b); if (left <= 0) continue;
       var hb = sb(a, b), ci = S.cell.get(key(S.vLat[b] / 1e5, S.vLng[b] / 1e5)); if (ci === undefined) continue;
+      var one = null, oneA = 1e9; // straight: só a continuação mais reta (saídas e alças ficam de fora)
       for (var q = S.cs[ci]; q < S.cs[ci + 1]; q++) for (var x = S.segs[q], xe = x + 1; x <= xe; x++) {
         if (!same(x, b)) continue;
         for (var y = x + 1; y >= x - 1; y -= 2) {
           if (y < 0 || y >= nv || S.vLine[y] !== S.vLine[x]) continue;
           if (y < x && (S.flag[S.vLine[x]] & 4)) continue; // contramão
-          if (same(y, x) || angDiff(sb(x, y), hb) > TURN_MAX) continue;
-          todo.push([x, y, left]);
+          var tn = same(y, x) ? 999 : angDiff(sb(x, y), hb);
+          if (tn > TURN_MAX) continue;
+          if (!straight) todo.push([x, y, left]);
+          else if (tn < oneA) { oneA = tn; one = [x, y, left]; }
         }
       }
+      if (one) todo.push(one);
     }
     return out;
   }
@@ -227,10 +231,25 @@
     return best;
   }
 
+  /* Ponto da via em que o radar está (o radar fica na beira; a via, até OWN_D m dele), ou null se não há via tão perto.
+   * Serve para separar pistas paralelas no mesmo sentido (expressa e local das marginais ficam a uns 25 m uma da outra):
+   * o radar só é do caminho se a via DELE estiver a até OWN_M m do caminho. Guardado em Rd.own. */
+  var OWN_D = 10, OWN_M = 12;
+  function radarRoad(Rd, S, i) {
+    var c = Rd.own || (Rd.own = {}), o = c[i];
+    if (o !== undefined) return o;
+    var la = Rd.lat[i], lo = Rd.lng[i], m = matchSegment(S, { lat: la, lng: lo, heading: Rd.dir[i] >= 0 ? Rd.dir[i] : null, moving: true, acc: 8, speed: 0 }, null);
+    if (!m || m.d > OWN_D) return c[i] = null;
+    var a1 = S.vLat[m.v] / 1e5, o1 = S.vLng[m.v] / 1e5, a2 = S.vLat[m.v + 1] / 1e5, o2 = S.vLng[m.v + 1] / 1e5, k = Math.cos(la * D2R);
+    var dx = (o2 - o1) * k, dy = a2 - a1, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((lo - o1) * k * dx + (la - a1) * dy) / L2)) : 0;
+    return c[i] = [a1 + t * (a2 - a1), o1 + t * (o2 - o1)];
+  }
+
   /* Radares à frente: até `ahead` metros, dentro de um cone do rumo, no sentido fiscalizado e no caminho da moto.
-   * way (opcional) diz qual é o caminho: { route: [lat, lng, ...] } = só radares a até ROUTE_M da rota;
-   * { S: trechos } = sem rota (ou fora dela), só radares a até ROAD_M das vias à frente (roadAhead).
-   * Sem way, ou se a posição não encaixa em via nenhuma, vale só o cone. */
+   * way (opcional) diz qual é o caminho: { route: [lat, lng, ...], S } = radares da rota ou da via em que a moto está de fato,
+   * seguindo em frente (a rota pode estar desenhada na pista ao lado); { S: trechos } = sem rota (ou fora dela), radares das vias à frente (roadAhead).
+   * Radar com via conhecida (radarRoad): a via dele tem que estar a até OWN_M do caminho; sem via conhecida, o radar a até ROUTE_M da rota ou ROAD_M da via.
+   * Sem way, ou sem rota e com a posição fora de qualquer via, vale só o cone. */
   function radarsAhead(Rd, pos, ahead, way) {
     var out = [], road;
     if (pos.heading == null) return out;
@@ -240,10 +259,14 @@
       if (angDiff(b, pos.heading) > cone) return;
       var rd = Rd.dir[i];
       if (rd >= 0 && angDiff(rd, pos.heading) > 60) return; // outro sentido (vale também com GPS ruim ou devagar: o rumo é o mesmo do cone)
-      if (way && way.route) { if (distToLine(way.route, Rd.lat[i], Rd.lng[i]) > ROUTE_M) return; }
-      else if (way && way.S) {
-        if (road === undefined) road = roadAhead(way.S, pos, ahead);
-        if (road && roadDist(way.S, road, Rd.lat[i], Rd.lng[i]) > ROAD_M) return;
+      if (way) {
+        var q = way.S ? radarRoad(Rd, way.S, i) : null, qa = q ? q[0] : Rd.lat[i], qo = q ? q[1] : Rd.lng[i];
+        var ok = way.route ? distToLine(way.route, qa, qo) <= (q ? OWN_M : ROUTE_M) : false;
+        if (!ok && way.S) {
+          if (road === undefined) road = roadAhead(way.S, pos, ahead, !!way.route);
+          ok = road ? roadDist(way.S, road, qa, qo) <= (q ? OWN_M : ROAD_M) : !way.route;
+        }
+        if (!ok) return;
       }
       out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i], len: Rd.len ? Rd.len[i] : 0, via: Rd.limVia ? Rd.limVia[i] : 0 });
     });

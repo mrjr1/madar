@@ -878,8 +878,9 @@ function tick(){
 
   mapRadars(o);
   // radares
-  // só radares no caminho: com rota (e em cima dela), os que ficam junto da rota; sem rota ou fora dela, os das vias à frente
-  const way = nav && offN===0 ? { route: nav.flat || (nav.flat = nav.pts.flat()) } : { S };
+  // só radares no caminho: com rota (e em cima dela), os da rota e os da pista em que a moto está; sem rota ou fora dela, os das vias à frente.
+  // a via do próprio radar é que conta, para não avisar o radar da pista local quando se está na expressa (e vice-versa)
+  const way = nav && offN===0 ? { route: nav.flat || (nav.flat = nav.pts.flat()), S } : { S };
   const ahead = Core.radarsAhead(R, fix, 1200, way).filter(r=>r.kind!==2 || o.redLight);
   o.roadLim = curLim ? curLim.lim : 0; // radar sem limite na base: vale o da via
   // trecho de velocidade média: início, média durante e fim

@@ -24,11 +24,17 @@ for (const file of process.argv.slice(2)) {
     return out;
   };
   const old = run(null), neu = run({ S }), cnt = m => [...m.values()].reduce((c, d) => (c[d <= 35 ? 0 : d <= 60 ? 1 : 2]++, c), [0, 0, 0]);
-  const lost = [...old].filter(([i, d]) => d <= 35 && !neu.has(i));
+  const lost = [...old].filter(([i, d]) => d <= 10 && !neu.has(i)); // até 10 m: de 10 a 35 m costuma ser a pista ao lado (local/expressa, sentido oposto)
   const co = cnt(old), cn = cnt(neu);
   console.log(path.basename(file) + '\n  só o cone:      ' + co[0] + ' certos, ' + co[1] + ' duvidosos, ' + co[2] + ' errados\n  vias à frente:  ' + cn[0] + ' certos, ' + cn[1] + ' duvidosos, ' + cn[2] + ' errados');
   lost.forEach(([i, d]) => console.log('  aviso certo perdido: radar ' + R.lat[i].toFixed(5) + ',' + R.lng[i].toFixed(5) + ' (passou a ' + Math.round(d) + ' m)'));
   [...neu].filter(([, d]) => d > 60).forEach(([i, d]) => console.log('  ainda errado: radar ' + R.lat[i].toFixed(5) + ',' + R.lng[i].toFixed(5) + ' (passou a ' + Math.round(d) + ' m)'));
   if (cn[2] > co[2] || lost.length > co[0] * 0.1) bad = 1;
+  // viagem de 2026-12-18 à noite, pista expressa da Marginal Pinheiros: os radares de 60 da pista local (a uns 25 m) não podem avisar; o de 90 da expressa tem que avisar
+  if (/2026-12-18_2208/.test(file)) {
+    const has = (la, lo) => [...neu.keys()].some(i => Math.abs(R.lat[i] - la) < 2e-5 && Math.abs(R.lng[i] - lo) < 2e-5);
+    [[-23.53976, -46.74275], [-23.54006, -46.74237], [-23.5668, -46.7048]].forEach(p => { if (has(p[0], p[1])) { bad = 1; console.log('  radar da pista local avisado na expressa: ' + p); } });
+    if (!has(-23.53964, -46.74244)) { bad = 1; console.log('  radar de 90 da expressa não avisou'); }
+  }
 }
 process.exit(bad);
