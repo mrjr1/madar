@@ -475,12 +475,13 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Falar o número do passo <input type="checkbox" id="ptSay" checked></label>
     <p class="help" id="ptInfo" style="margin:0;padding:0"></p>
     <div class="two"><button class="btn alt" id="ptLegend" type="button">Exportar legenda</button><button class="btn alt" id="ptLog" type="button">Exportar resultado</button></div>
+    <button class="btn alt" id="ptClear" type="button">Apagar resultados guardados</button>
     <div class="lhead">Como fazer</div>
     <ol class="help">
       <li>Com a moto ligada e o Pod conectado, apoie o celular para filmar a tela do Pod de frente, sem reflexo.</li>
       <li>Toque em <b>Começar</b> e comece a gravar. Em quase todos os passos o número grande do Pod é o próprio número do passo (passo 7 mostra "7 m"), então dá para saber qual é qual só pelo vídeo.</li>
       <li>Se o Pod cair em algum passo, o app anota, espera reconectar e segue no passo seguinte.</li>
-      <li>No fim, toque em <b>Exportar resultado</b> e mande junto com o vídeo.</li>
+      <li>No fim, toque em <b>Exportar resultado</b> e mande junto com o vídeo. O arquivo traz todas as rodadas feitas (campos e ícones), uma depois da outra.</li>
     </ol>
   </div></div>
 </section>
@@ -987,6 +988,10 @@ if (TRIP){
  * Enquanto o teste roda, podUpdate fica parado (podTestUntil). Se o Pod derruba a conexão num passo, o teste anota,
  * já deixa o passo seguinte como tela (para a reconexão não repetir o pacote que derrubou) e continua quando reconectar. */
 let pt = null, ptLines = [];
+// Resultado de todas as rodadas (campos e ícones), guardado no aparelho: a exportação leva tudo de uma vez.
+const PT_KEY = 'seta-teste-pod';
+function ptSaved(){ try{ return localStorage.getItem(PT_KEY) || ''; }catch(e){ return ''; } }
+function ptKeep(){ if (!ptLines.length) return; try{ localStorage.setItem(PT_KEY, (ptSaved() + ptLines.join('\n') + '\n').slice(-400000)); }catch(e){} ptLines = []; }
 const ptHex = p => p.slice(0, 18).map(b=>(b&255).toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const ptClock = () => { const s = Math.round((Date.now() - pt.t0)/1000); return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); };
 function ptSteps(){ return Core.Tripper.testSteps($('ptKind').value); }
@@ -995,7 +1000,7 @@ function ptInfo(){
   $('ptInfo').textContent = n+' passos de '+d+' s: cerca de '+Math.floor(s/60)+' min '+(s%60 ? (s%60)+' s' : '')+'. '+($('ptKind').value==='icones' ? 'O número grande do Pod é o código do ícone em decimal.' : 'O número grande do Pod é o número do passo.');
 }
 function ptLegendText(){
-  let g = '', out = ['Seta a Seta: legenda do teste de campos do Tripper Pod (Conteúdo BOALI · Boali & co)', 'Sequência: '+$('ptKind').selectedOptions[0].textContent, ''];
+  let g = '', out = ['Seta a Seta: legenda do teste de campos do Tripper Pod', 'Sequência: '+$('ptKind').selectedOptions[0].textContent, ''];
   ptSteps().forEach(s=>{ if (s.g !== g){ g = s.g; out.push('', '== '+g+' =='); }
     out.push('Passo '+s.n+' | '+s.t+' | número grande do Pod: '+(s.num || 'não se aplica')+' | observar: '+s.look+' | '+ptHex(s.p)); });
   return out.join('\n')+'\n';
@@ -1023,7 +1028,7 @@ function ptEnter(i, why){
 }
 function ptStop(msg){
   if (!pt) return;
-  clearInterval(pt.timer); ptLines.push(ptClock()+' fim: '+msg); pt = null;
+  clearInterval(pt.timer); ptLines.push(ptClock()+' fim: '+msg); pt = null; ptKeep();
   podTestUntil = 0; podLast = null;
   if (fix && (watchId!=null||sim)) tick(); else { podLast = 'x'; podSend(null); }
   $('ptOf').textContent = msg; $('ptBar').style.width = '0'; ptDraw();
@@ -1049,7 +1054,7 @@ function ptStart(){
   if (podState!=='conectado'){ showBanner('Conecte o Tripper primeiro.'); setTimeout(()=>showBanner(''), 5000); return; }
   const steps = ptSteps(), from = Math.max(1, Math.min(steps.length, parseInt($('ptFrom').value, 10) || 1));
   pt = { steps, i: from-1, dur: (+$('ptDur').value || 6)*1000, left: 0, paused: false, wait: false, t0: Date.now(), timer: 0 };
-  ptLines = ['Seta a Seta: resultado do teste de campos do Tripper Pod (Conteúdo BOALI · Boali & co)', 'Início: '+new Date().toISOString()+' · sequência: '+$('ptKind').value+' · '+(pt.dur/1000)+' s por passo · a partir do passo '+from, ''];
+  ptLines = ['', '===== Seta a Seta: resultado do teste de campos do Tripper Pod =====', 'Início: '+new Date().toISOString()+' · sequência: '+$('ptKind').value+' · '+(pt.dur/1000)+' s por passo · a partir do passo '+from, ''];
   podTestUntil = Date.now() + 864e5; podLast = null; keepAwake();
   ptEnter(pt.i); pt.timer = setInterval(ptTick, 250);
 }
@@ -1062,7 +1067,8 @@ if (TRIP){
   $('ptKind').addEventListener('change', ()=>{ $('ptDur').value = $('ptKind').value==='icones' ? '3' : '6'; $('ptFrom').value = '1'; ptInfo(); }); // a varredura é longa: 3 s por ícone bastam
   $('ptDur').addEventListener('change', ptInfo);
   $('ptLegend').addEventListener('click', ()=>shareFile('legenda-teste-pod-'+$('ptKind').value+'.txt', ptLegendText(), 'text/plain'));
-  $('ptLog').addEventListener('click', ()=>{ if (ptLines.length) shareFile('resultado-teste-pod.txt', ptLines.join('\n')+'\n', 'text/plain'); else { showBanner('Rode o teste primeiro.'); setTimeout(()=>showBanner(''), 4000); } });
+  $('ptLog').addEventListener('click', ()=>{ const all = ptSaved() + (ptLines.length ? ptLines.join('\n')+'\n' : ''); if (all) shareFile('resultado-teste-pod.txt', all.replace(/^\n+/, ''), 'text/plain'); else { showBanner('Rode o teste primeiro.'); setTimeout(()=>showBanner(''), 4000); } });
+  $('ptClear').addEventListener('click', ()=>{ if (confirm('Apagar o resultado de todas as rodadas do teste?')){ try{ localStorage.removeItem(PT_KEY); }catch(e){} if (!pt) ptLines = []; } });
   // Voltar: encerra o teste e retorna à tela do Tripper (o Voltar geral, registrado mais abaixo, fecha a página antes)
   $('pgPodTest').querySelector('[data-back]').addEventListener('click', ()=>{ const fm = pageFromMap; if (pt) ptStop('parado ao sair da tela'); setTimeout(()=>{ openPage('pgTripper'); pageFromMap = fm; }, 0); });
 }
@@ -1473,7 +1479,7 @@ async function logKeep(id, text){ // guarda o registro da viagem e apaga os mais
 function logStart(){
   tlog = []; tlogT0 = trip ? trip.id : Date.now(); tlogG = 0;
   const v = id => { const el = $(id); return el ? (el.type==='checkbox' ? (el.checked ? 'sim' : 'não') : el.value) : ''; };
-  tlog.push('# Seta a Seta: registro da viagem (Conteúdo BOALI · Boali & co)', '# início: '+new Date(tlogT0).toISOString()+(navDest ? ' · destino: '+navDest.name : ''),
+  tlog.push('# Seta a Seta: registro da viagem', '# início: '+new Date(tlogT0).toISOString()+(navDest ? ' · destino: '+navDest.name : ''),
     '# opções: Pod '+v('oTrip')+' ('+podState+'), tela '+v('oTripScr')+', radar no Pod '+v('oTripRad')+' a '+v('oTripRadD')+' m, ícone '+v('oTripIco')+', linha de baixo '+v('oTripBot')+', preencher '+v('oTripFill')+', som '+v('oSnd')+', aviso longe '+v('oFar')+', tolerância '+v('oTol'),
     '# linhas: segundos;tipo;lat;lng;dados. G posição · P tela do Pod (hex) · F fala · R aviso de radar · E evento (campos no código, bloco "registro da viagem")');
 }
