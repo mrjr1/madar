@@ -1247,7 +1247,7 @@ async function calcRoute(re){
     const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked });
     const nv = Core.navBuild(r); if (!nv) throw new Error('rota vazia');
     if (navDest !== dest) return; // cancelada ou trocada enquanto calculava
-    nav = nv; nv.id = Date.now(); logAdd('E', 'rota calculada: '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(dest ? dest.name : '')); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
+    nav = nv; nv.id = Date.now(); logAdd('E', 'rota calculada: '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(dest ? dest.name : '')); routeKeep(nv); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
     if (trip) trip.dest = dest.name;
     say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`, 1, 'nav');
     if (fix) tick();
@@ -1398,21 +1398,34 @@ if (INBOX && ROUTE){
 }
 
 /* ---------- viagens ----------
- * Cada trecho entre Iniciar e Parar vira uma viagem: tempos, distância, velocidades e o trajeto (um ponto a cada 30 m).
+ * Cada trecho entre Iniciar e Parar vira uma viagem: tempos, distância, velocidades e o trajeto real, com ou sem destino
+ * (pts: [lat, lng, segundos, km/h, rumo], um ponto a cada 30 m, ou a cada 8 m quando o rumo muda mais de 15°, para as curvas não saírem cortadas).
+ * Com destino, guarda também cada rota que o app traçou (routes: a primeira e os recálculos, enxugadas), para comparar com o trajeto real.
  * Fica no aparelho (localStorage). A viagem em andamento é salva a cada 20 s, para não se perder se o app fechar. */
 const TRIPS = 'radar-sp-trips', CUR = 'radar-sp-trip-cur';
 let trip = null, isOver = false, lastSave = 0;
 function loadTrips(){ try{ return JSON.parse(localStorage.getItem(TRIPS)||'[]'); }catch(e){ return []; } }
 function storeTrips(a){
   for(;;){ try{ localStorage.setItem(TRIPS, JSON.stringify(a)); return; }
-    catch(e){ const i = a.findIndex(t=>t.pts && t.pts.length); if (i<0) return; a[i].pts = []; } } // sem espaço: as mais antigas ficam só com os números
+    catch(e){ let i = a.findIndex(t=>t.routes && t.routes.length); if (i>=0){ delete a[i].routes; continue; } // sem espaço: as mais antigas perdem primeiro as rotas traçadas,
+      i = a.findIndex(t=>t.pts && t.pts.length); if (i<0) return; a[i].pts = []; } } // depois o trajeto, e ficam só com os números
 }
 function keepTrip(t){
   if (!t || !(t.dist>=300)) return false;
-  delete t._t; delete t._p; delete t._d;
+  delete t._t; delete t._p; delete t._d; delete t._h;
   const a = loadTrips(); a.push(t); while (a.length>300) a.shift(); storeTrips(a); return true;
 }
-function tripStart(){ trip = { id:Date.now(), t0:Date.now(), t1:Date.now(), dist:0, move:0, max:0, over:0, radars:0, dest: navDest ? navDest.name : null, pts:[], _t:null, _p:null, _d:0 }; logStart(); }
+function tripStart(){ trip = { id:Date.now(), t0:Date.now(), t1:Date.now(), dist:0, move:0, max:0, over:0, radars:0, dest: navDest ? navDest.name : null, pts:[], routes:[], _t:null, _p:null, _d:0, _h:null }; logStart(); if (nav) routeKeep(nav); }
+function routeKeep(nv){ // guarda a rota traçada na viagem (e no registro, linha T), para comparar depois com o trajeto real
+  if (!trip || !nv || !nv.pts) return;
+  try{
+    const p = Core.simplify(nv.pts, 4), RS = trip.routes || (trip.routes = []);
+    RS.push({ s: Math.round((Date.now()-trip.t0)/1000), m: Math.round(nv.total), d: navDest ? navDest.name : null, p });
+    if (RS.length>12) RS.splice(1, 1); // muitos recálculos: fica a primeira e as 11 últimas
+    const q = []; for (let i = 0; i+1 < p.length; i += 2) q.push(p[i]+','+p[i+1]);
+    logAdd('T', Math.round(nv.total)+';'+q.join(' '));
+  }catch(e){}
+}
 function tripFix(now){
   if (!trip || sim || !fix) return; const T = trip;
   if (T._t!=null){
@@ -1423,8 +1436,10 @@ function tripFix(now){
     }
   } else { T.t0 = now; T.t1 = now; }
   T._t = now; T._p = [fix.lat, fix.lng];
-  if (!T.pts.length || T._d>=30){
-    T._d = 0; T.pts.push([+fix.lat.toFixed(5), +fix.lng.toFixed(5), Math.round((now-T.t0)/1000), Math.round(fix.speed*3.6)]);
+  const hd = fix.moving && fix.heading!=null && !isNaN(fix.heading) ? Math.round(fix.heading)%360 : null;
+  const turn = hd!=null && T._h!=null && T._d>=8 && fix.acc<=25 && Math.abs(Core.angDiff(hd, T._h))>15;
+  if (!T.pts.length || T._d>=30 || turn){
+    T._d = 0; if (hd!=null) T._h = hd; T.pts.push([+fix.lat.toFixed(5), +fix.lng.toFixed(5), Math.round((now-T.t0)/1000), Math.round(fix.speed*3.6), hd==null ? -1 : hd]);
     if (T.pts.length>8000) T.pts = T.pts.filter((p,i)=>i%2===0);
   }
   if (now-lastSave>20000){ lastSave = now; try{ localStorage.setItem(CUR, JSON.stringify(T)); localStorage.setItem('radar-sp-last', JSON.stringify({ lat:fix.lat, lng:fix.lng })); }catch(e){} logSave(); }
@@ -1445,6 +1460,7 @@ function tripEnd(){
  *   F fala: categoria;nível;falado ou mudo;texto
  *   R aviso de radar: nível;lat e lng do radar;tipo;limite;sentido fiscalizado;distância;ângulo em relação ao rumo;afastamento lateral m;
  *     limite e nº do trecho de via do radar;distância do radar a esse trecho;distância do radar à rota (com rota);meu rumo;km/h;precisão;limite e nº do meu trecho
+ *   T rota traçada (a cada cálculo ou recálculo): comprimento m;pontos "lat,lng" separados por espaço (enxugados a 4 m)
  *   E evento: texto (rota calculada, conexão do Pod, fim) */
 const LOGK = 'radar-sp-log-', LOG_MAX = 40000;
 // no app do iPhone o registro também vira arquivo em Documentos/registros (app Arquivos › No iPhone › Seta a Seta; o Mac copia pelo Xcode)
@@ -1484,7 +1500,7 @@ function logStart(){
   const v = id => { const el = $(id); return el ? (el.type==='checkbox' ? (el.checked ? 'sim' : 'não') : el.value) : ''; };
   tlog.push('# Seta a Seta: registro da viagem', '# início: '+new Date(tlogT0).toISOString()+(navDest ? ' · destino: '+navDest.name : ''),
     '# opções: Pod '+v('oTrip')+' ('+podState+'), tela '+v('oTripScr')+', radar no Pod '+v('oTripRad')+' a '+v('oTripRadD')+' m, ícone '+v('oTripIco')+', linha de baixo '+v('oTripBot')+', preencher '+v('oTripFill')+', som '+v('oSnd')+', aviso longe '+v('oFar')+', tolerância '+v('oTol'),
-    '# linhas: segundos;tipo;lat;lng;dados. G posição · P tela do Pod (hex) · F fala · R aviso de radar · E evento (campos no código, bloco "registro da viagem")');
+    '# linhas: segundos;tipo;lat;lng;dados. G posição · P tela do Pod (hex) · F fala · R aviso de radar · T rota traçada · E evento (campos no código, bloco "registro da viagem")');
 }
 function logAdd(type, data){
   if (!tlog) return;
@@ -1516,20 +1532,17 @@ function logEnd(id){
 const NS = 'http://www.w3.org/2000/svg';
 function tripSvg(t){
   const P = t.pts; if (!P || P.length<2) return null;
-  let a=90, b=-90, c=180, d=-180; P.forEach(p=>{ a=Math.min(a,p[0]); b=Math.max(b,p[0]); c=Math.min(c,p[1]); d=Math.max(d,p[1]); });
+  const RT = (t.routes||[]).map(r=>{ const q = []; for (let i = 0; i+1 < r.p.length; i += 2) q.push([r.p[i], r.p[i+1]]); return q; }).filter(q=>q.length>1);
+  let a=90, b=-90, c=180, d=-180; [P, ...RT].forEach(L=>L.forEach(p=>{ a=Math.min(a,p[0]); b=Math.max(b,p[0]); c=Math.min(c,p[1]); d=Math.max(d,p[1]); }));
   const k = Math.cos((a+b)/2*Math.PI/180), w = (d-c)*k || 1e-6, h = (b-a) || 1e-6, sc = Math.min(300/w, 140/h), ox = (320-w*sc)/2, oy = (160-h*sc)/2;
   const xy = p => [((p[1]-c)*k*sc+ox).toFixed(1), ((b-p[0])*sc+oy).toFixed(1)];
   const svg = document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 320 160'); svg.setAttribute('role','img'); svg.setAttribute('aria-label','Trajeto da viagem');
+  RT.forEach(q=>{ const rl = document.createElementNS(NS,'polyline'); rl.setAttribute('points', q.map(p=>xy(p).join(',')).join(' ')); rl.setAttribute('fill','none'); rl.setAttribute('stroke','#8A8F98'); rl.setAttribute('stroke-width','2'); rl.setAttribute('stroke-dasharray','5 4'); rl.setAttribute('stroke-linejoin','round'); svg.append(rl); });
   const pl = document.createElementNS(NS,'polyline'); pl.setAttribute('points', P.map(p=>xy(p).join(',')).join(' ')); pl.setAttribute('fill','none'); pl.setAttribute('stroke','#F5A623'); pl.setAttribute('stroke-width','2.5'); pl.setAttribute('stroke-linejoin','round'); svg.append(pl);
   [[P[0],'#2FA36B'],[P[P.length-1],'#D7261E']].forEach(([p,col])=>{ const ci = document.createElementNS(NS,'circle'), q = xy(p); ci.setAttribute('cx',q[0]); ci.setAttribute('cy',q[1]); ci.setAttribute('r','5'); ci.setAttribute('fill',col); svg.append(ci); });
   return svg;
 }
-const xml = t => String(t).replace(/[<>&"]/g, ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
-function tripGpx(t){
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Seta a Seta" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+xml(t.dest||'Passeio livre')+'</name><trkseg>\n'
-    + (t.pts||[]).map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(t.t0+p[2]*1000).toISOString()}</time><extensions><speed>${(p[3]/3.6).toFixed(1)}</speed></extensions></trkpt>`).join('\n')
-    + '\n</trkseg></trk></gpx>\n';
-}
+const tripGpx = t => Core.tripGpx(t); // trajeto real + rotas traçadas, em trilhas separadas
 async function shareFile(name, text, type){
   const f = new File([text], name, { type });
   try{ if (navigator.canShare && navigator.canShare({ files:[f] })){ await navigator.share({ files:[f], title:name }); return; } }
@@ -1544,6 +1557,7 @@ const km1 = m => (m/1000).toFixed(1).replace('.',',');
 function tripDetail(t){
   const box = document.createElement('div'), total = Math.max(0,(t.t1-t.t0)/1000), avg = t.move>0 ? t.dist/t.move*3.6 : 0;
   const svg = tripSvg(t); if (svg) box.append(svg);
+  if (svg && t.routes && t.routes.length){ const cap = document.createElement('p'); cap.className = 'help'; cap.style.margin = '4px 0 8px'; cap.textContent = 'Laranja: trajeto real. Cinza tracejado: rota traçada pelo app'+(t.routes.length>1 ? ' ('+t.routes.length+', com os recálculos)' : '')+'.'; box.append(cap); }
   const g = document.createElement('div'); g.className = 'stats';
   [['Saída', new Date(t.t0).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})], ['Chegada', new Date(t.t1).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})],
    ['Distância', km1(t.dist)+' km'], ['Tempo total', durTxt(total)], ['Em movimento', durTxt(t.move)], ['Parado', durTxt(Math.max(0,total-t.move))],

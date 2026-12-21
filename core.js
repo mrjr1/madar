@@ -739,6 +739,40 @@
   }
 
 
-  var api = { sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  /* ---------- trajeto real x rota traçada (Conteúdo BOALI · Boali & co) ----------
+   * simplify: enxuga uma linha de pontos [[lat, lng], ...] tirando os que ficam a menos de tol metros da reta entre os vizinhos
+   * (Douglas-Peucker). Devolve [lat, lng, lat, lng, ...] com 5 casas, para a rota traçada caber na viagem guardada.
+   * tripGpx: a viagem em GPX, com o trajeto real (hora, velocidade e rumo de cada ponto) e, como trilhas separadas,
+   * cada rota que o app traçou (a primeira e os recálculos), para comparar uma com a outra em qualquer visualizador. */
+  function simplify(pts, tol) {
+    var n = pts.length, keep = new Uint8Array(n), stack = [[0, n - 1]], out = [], i;
+    if (!n) return out;
+    keep[0] = keep[n - 1] = 1;
+    while (stack.length) {
+      var s = stack.pop(), a = s[0], b = s[1], best = 0, at = -1, seg = [pts[a][0], pts[a][1], pts[b][0], pts[b][1]];
+      for (i = a + 1; i < b; i++) { var d = distToLine(seg, pts[i][0], pts[i][1]); if (d > best) { best = d; at = i; } }
+      if (at >= 0 && best > tol) { keep[at] = 1; stack.push([a, at], [at, b]); }
+    }
+    for (i = 0; i < n; i++) if (keep[i]) out.push(+pts[i][0].toFixed(5), +pts[i][1].toFixed(5));
+    return out;
+  }
+  function tripGpx(t) {
+    var esc = function (v) { return String(v).replace(/[<>&"]/g, function (ch) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]; }); };
+    var iso = function (s) { return new Date(t.t0 + s * 1000).toISOString(); };
+    var out = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Seta a Seta" xmlns="http://www.topografix.com/GPX/1/1">\n'
+      + '<trk><name>' + esc('Trajeto real: ' + (t.dest || 'Passeio livre')) + '</name><trkseg>\n'
+      + (t.pts || []).map(function (p) {
+        return '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"><time>' + iso(p[2]) + '</time><extensions><speed>' + (p[3] / 3.6).toFixed(1) + '</speed>'
+          + (p[4] != null && p[4] >= 0 ? '<course>' + p[4] + '</course>' : '') + '</extensions></trkpt>';
+      }).join('\n') + '\n</trkseg></trk>\n';
+    (t.routes || []).forEach(function (r, k) {
+      var q = [], i;
+      for (i = 0; i + 1 < r.p.length; i += 2) q.push('<trkpt lat="' + r.p[i] + '" lon="' + r.p[i + 1] + '"/>');
+      out += '<trk><name>' + esc((k ? 'Rota recalculada ' + (k + 1) : 'Rota traçada') + (r.d ? ' para ' + r.d : '')) + '</name><desc>' + esc('traçada em ' + iso(r.s) + ', ' + Math.round(r.m) + ' m') + '</desc><trkseg>\n' + q.join('\n') + '\n</trkseg></trk>\n';
+    });
+    return out + '</gpx>\n';
+  }
+
+  var api = { simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
