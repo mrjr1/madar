@@ -422,11 +422,17 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func search(_ call: CAPPluginCall) {
         let query = call.getString("query") ?? ""
         let lat = call.getDouble("lat") ?? -23.5505, lng = call.getDouble("lng") ?? -46.6333
+        let gas = call.getString("poi") == "gas" // só postos de combustível, numa região menor
         DispatchQueue.main.async {
             self.searching?.cancel()
             let req = MKLocalSearch.Request()
             req.naturalLanguageQuery = query
-            req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lng), latitudinalMeters: 80000, longitudinalMeters: 80000)
+            let span: CLLocationDistance = gas ? 30000 : 80000
+            req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lng), latitudinalMeters: span, longitudinalMeters: span)
+            if gas {
+                req.resultTypes = .pointOfInterest
+                req.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation])
+            }
             let s = MKLocalSearch(request: req)
             self.searching = s
             s.start { resp, err in
@@ -434,7 +440,7 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject(err?.localizedDescription ?? "Nada encontrado"); return
                 }
                 var out: [[String: Any]] = []
-                for it in items.prefix(12) {
+                for it in items.prefix(gas ? 25 : 12) {
                     let c = it.placemark.coordinate
                     out.append(["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lng": c.longitude])
                 }

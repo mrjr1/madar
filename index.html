@@ -189,6 +189,8 @@ input[type=search],input[type=text]{-webkit-user-select:text;user-select:text}
 .item{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--paper);padding:10px 14px;min-height:48px;cursor:pointer}
 .item b{display:block;font-size:16px}.item small{color:var(--muted);font-size:13px}
 .irow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.irow.three{grid-template-columns:minmax(0,1fr) auto auto}
+body:not(.nav) #stopFab{display:none}
 .star{width:48px;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--amber);font-size:22px;cursor:pointer}
 details{background:rgba(255,250,229,.08);border-radius:16px;padding:4px 14px}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
@@ -327,6 +329,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <symbol id="i-link-on" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><path d="M8.5 20.5v-2.5a2 2 0 0 1 2-2h3.5M12.5 14l2 2-2 2" stroke-width="1.6"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M19 18h6"/></symbol>
   <symbol id="i-link-off" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M6 31L31 5"/></symbol>
   <symbol id="i-mark" viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-10.2A6 6 0 0 1 12 5a6 6 0 0 1 6 5.8C18 15.4 12 21 12 21z"/><path d="M12 8.5v5M9.5 11h5"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7 8h5v4H7zM14 12h1.5a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/></symbol>
+  <symbol id="i-moto" viewBox="0 0 24 24"><circle cx="5.5" cy="16" r="3"/><circle cx="18.5" cy="16" r="3"/><path d="M5.5 16l4-6h4l2.5 6M9.5 10l-1-2H6M13.5 10l2-3h2.5M11 16h4.5"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></symbol>
 </defs></svg>
 
@@ -353,6 +357,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <button class="rb ui" id="ovBtn" type="button" hidden aria-label="Ver a rota inteira"><svg class="ico"><use href="#i-route"/></svg></button>
       <button class="rb ui" id="recFab" type="button" aria-label="Centralizar o mapa em mim"><svg class="ico"><use href="#i-locate"/></svg></button>
       <button class="rb ui onlyNative podfab off" id="podFab" type="button" aria-label="Tripper Pod: sem conexão"><svg class="ico"><use href="#i-link-off"/></svg></button>
+      <button class="rb ui onlyNative" id="stopFab" type="button" aria-label="Posto ou parada no caminho"><svg class="ico"><use href="#i-fuel"/></svg></button>
       <button class="rb ui" id="markFab" type="button" aria-haspopup="true" aria-label="Marcar radar neste ponto"><svg class="ico"><use href="#i-mark"/></svg></button>
       <div class="sndmenu markmenu ui" id="markMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-k="fixo"><span>Radar fixo aqui<small>Avisa sempre que você passar neste sentido</small></span></button>
@@ -422,6 +427,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   </header>
   <div class="pbody">
     <button class="item onlyNative" id="pasteBtn" type="button"><b>Colar endereço copiado</b><small>Endereço, coordenadas ou link do Google Maps, do Mapas ou do Waze</small></button>
+    <button class="item onlyNative" id="gasBtn" type="button"><b>Posto de combustível</b><small id="gasSub">Os mais perto de você</small></button>
     <div class="list" id="destRes"></div>
   </div>
 </section>
@@ -1271,6 +1277,7 @@ function startGps(){
 
 /* ---------- navegação curva a curva ----------
  * Rota do Apple Maps (plugin Route) + Core.navBuild/navProgress. A voz fala as manobras e o Tripper mostra as setas. */
+let navAfter = null; // destino final guardado enquanto a rota vai até uma parada (posto, por exemplo)
 let nav = null, navSt = {}, navDest = null, navSaid = new Map(), offN = 0, lastRoute = 0, navBusy = false, navInfo = null, navDone = 0, navAuto = false;
 const ARW = { 0x09:'↑', 0x14:'↰', 0x15:'↱', 0x16:'↙', 0x17:'↘', 0x18:'↖', 0x19:'↗', 0x3D:'↶', 0x27:'↗', 0x28:'↖', 0x2D:'↗', 0x2E:'↖', 0x05:'↗', 0x06:'↖', 0x03:'↗', 0x04:'↖', 0x1B:'↑', 0x00:'⚑', 0x01:'⚑', 0x02:'⚑', 0x1C:'…', 0x31:'↻' };
 const arw = ic => ic>=0x32 && ic<=0x3A ? '↻'+(ic-0x31) : (ARW[ic]||'↑');
@@ -1279,7 +1286,7 @@ const lc = t => t.charAt(0).toLowerCase()+t.slice(1);
 const durTxt = sec => { const m = Math.round(sec/60); return m>=60 ? Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min' : m+' min'; };
 const durSay = sec => { const m = Math.max(1, Math.round(sec/60)), h = Math.floor(m/60), r = m%60; return h ? h+(h>1?' horas':' hora')+(r ? ' e '+r+' minutos' : '') : m+(m>1?' minutos':' minuto'); };
 const distSay = d => { if (d<1000) return Core.roundM(d); const k = Math.round(d/100)/10; return String(k).replace('.',' vírgula ')+(k===1 ? ' quilômetro' : ' quilômetros'); };
-function endNav(){ altHide(); nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; $('etaBox').hidden = true; mapRoute(); }
+function endNav(){ altHide(); navAfter = null; nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; $('etaBox').hidden = true; mapRoute(); }
 /* Mapa nativo (Apple Maps) em tela cheia, atrás da página: a página fica transparente e desenha os cartões por cima.
  * A página diz ao app onde estão os cartões (hitSync); fora deles, o toque vai para o mapa.
  * Arrastar o mapa solta a câmera (mapFollow = false); ela volta sozinha depois de alguns segundos ou no botão Recentralizar. */
@@ -1438,6 +1445,7 @@ async function calcRoute(re){
 }
 function navTick(){
   if (!navDest) return navDone && Date.now()<navDone ? { icon:0x00, dist:0, done:true } : null;
+  if (!nav && navDone && Date.now()<navDone) return { icon:0x00, dist:0, done:true }; // acabou de chegar a uma parada
   if (!nav){
     navWait(navBusy ? 'Calculando rota' : 'Aguardando rota');
     if (!navBusy && Date.now()-lastRoute>15000) calcRoute(false);
@@ -1449,8 +1457,11 @@ function navTick(){
   if (p.off > Math.max(50, (fix.acc||0)*1.5) && fix.moving) offN++; else offN = 0;
   if (offN>=4 && !navBusy && Date.now()-lastRoute>12000){ say('Recalculando a rota.', 1, 'nav'); calcRoute(true); }
   if (m.last && p.distTo<30 && p.off<60){ // chegou
-    say(m.icon ? m.text+'.' : 'Você chegou ao destino.', 2, 'nav');
-    const ic = m.icon; navDone = Date.now()+15000; endNav(); navAuto = !sim && $('oAuto').checked; // 15 s com a bandeira no Tripper, depois encerra
+    const after = navAfter, ic = m.icon;
+    say(after ? 'Você chegou à parada. Depois eu sigo para '+after.name+'.' : m.icon ? m.text+'.' : 'Você chegou ao destino.', 2, 'nav');
+    navDone = Date.now()+15000; endNav(); // 15 s com a bandeira no Tripper
+    if (after){ navDest = after; lastRoute = Date.now()+30000; logAdd('E', 'parada alcançada; segue para '+after.name); } // parada: a viagem continua, e a rota até o destino final é traçada em uns 45 s
+    else navAuto = !sim && $('oAuto').checked; // destino: depois da bandeira, encerra
     return { icon: ic, dist:0, done:true };
   }
   // voz: um aviso de longe e outro em cima da manobra
@@ -1464,7 +1475,7 @@ function navTick(){
   const leftS = nav.total>0 ? nav.time*p.remain/nav.total : 0, eta = new Date(Date.now() + leftS*1000), re = offN>=4;
   $('navBox').hidden = false; $('navArw').textContent = re ? '…' : arw(m.icon); $('navDist').textContent = re ? 'Recalculando' : p.distTo<5 ? 'Agora' : fmtD(p.distTo); $('navTxt').textContent = m.text;
   $('etaBox').hidden = false; $('etaT').textContent = 'Chegada '+eta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  $('etaS').textContent = `${navDest.name} · ${fmtD(p.remain)} · ${durTxt(Math.max(60, (eta-Date.now())/1000))}`;
+  $('etaS').textContent = `${navAfter ? 'Parada: ' : ''}${navDest.name} · ${fmtD(p.remain)} · ${durTxt(Math.max(60, (eta-Date.now())/1000))}`;
   if (re) return { icon: Core.Tripper.REROUTE, dist:0, wait:true };
   return { icon:m.icon, dist:p.distTo, next: m2 && m2.at-m.at < +$('oTripNext').value ? Core.navSmall(m2.icon) : null, eta:[eta.getHours(), eta.getMinutes()], remain:p.remain, left:[Math.min(99, Math.floor(leftS/3600)), Math.floor(leftS%3600/60)] };
 }
@@ -1497,7 +1508,12 @@ function listRow(d, redraw){
   const st = document.createElement('button'), isFav = favs().some(x=>samePlace(x,d)); st.type = 'button'; st.className = 'star'; st.textContent = isFav ? '★' : '☆';
   st.setAttribute('aria-label', isFav ? 'Tirar dos favoritos' : 'Guardar nos favoritos');
   st.addEventListener('click', ()=>{ if (favToggle(d)) redraw(); });
-  row.append(b, st); return row;
+  row.append(b, st);
+  if (navDest && nav && !samePlace(d, navDest)){ // rota em andamento: dá para passar por este lugar antes do destino
+    const sp = document.createElement('button'); sp.type = 'button'; sp.className = 'star'; sp.textContent = '＋'; sp.setAttribute('aria-label', 'Adicionar como parada no caminho');
+    sp.addEventListener('click', ()=>goTo(d, true)); row.classList.add('three'); row.append(sp);
+  }
+  return row;
 }
 let listShown = null;
 function showList(items, empty, groups){
@@ -1509,12 +1525,14 @@ function showList(items, empty, groups){
 }
 // campo vazio: favoritos e últimos destinos
 function showHome(){ const f = favs(); showList([], 'Digite um endereço ou o nome de um lugar.', [{ title:'Favoritos', items:f }, { title:'Recentes', items:recents().filter(r=>!f.some(x=>samePlace(x,r))) }]); }
-function goTo(d){
+function goTo(d, stop){ // stop: parada no caminho; o destino atual fica guardado e a rota segue para ele depois
   const dest = { name: d.name || d.address || 'destino', address: d.address || '', lat: d.lat, lng: d.lng };
+  const after = stop && navDest ? (navAfter || navDest) : null;
   try{ const a = recents().filter(x=>!(x.name===dest.name && Math.abs(x.lat-dest.lat)<1e-4 && Math.abs(x.lng-dest.lng)<1e-4)); a.unshift(dest); localStorage.setItem(DESTS, JSON.stringify(a.slice(0,8))); }catch(e){}
   $('destRes').innerHTML = ''; $('destQ').value = '';
   if (sim) stopAll();
-  endNav(); navDest = dest; lastRoute = 0; navDone = 0; navAuto = false;
+  endNav(); navDest = dest; navAfter = after; lastRoute = 0; navDone = 0; navAuto = false;
+  if (after) logAdd('E', 'parada no caminho: '+dest.name+' (depois '+after.name+')');
   if (watchId==null){ startGps(); navWait('Esperando o GPS'); }
   else if (fix){ navWait('Calculando rota'); calcRoute(false); }
   else navWait('Esperando o GPS');
@@ -1529,6 +1547,26 @@ if (ROUTE){
     catch(err){ showList([], 'Nada encontrado para "'+q+'". Confira a internet e tente de outro jeito.'); }
   });
   $('destQ').addEventListener('focus', ()=>{ if (!$('destQ').value && !$('destRes').childElementCount) showHome(); });
+  /* Posto de combustível (Conteúdo BOALI · Boali & co): sem rota, os mais perto; com rota, os que ficam à frente e a até 500 m dela,
+   * na ordem do caminho. Com rota, tocar no posto (ou no ＋ de qualquer resultado) faz dele uma parada: depois o app segue para o destino. */
+  const gasFind = async () => {
+    showList([], 'Procurando postos…'); const o = fix || lastKnown();
+    let res = []; try{ res = (await ROUTE.search({ query:'posto de combustível', lat:o.lat, lng:o.lng, poi:'gas' })).results || []; }catch(e){}
+    const far = d => d>=1000 ? (d/1000).toFixed(1).replace('.',',')+' km' : Math.round(d/10)*10+' m';
+    let list;
+    if (nav && navDest){
+      const done = navInfo && navInfo.remain!=null ? nav.total-navInfo.remain : 0, flat = nav.flat || (nav.flat = nav.pts.flat());
+      list = res.map(r=>{ let bi = 0, bd = 1e9; for (let i = 0; i < nav.pts.length; i++){ const d = Core.dist(nav.pts[i][0], nav.pts[i][1], r.lat, r.lng); if (d<bd){ bd = d; bi = i; } }
+        return Object.assign({}, r, { _a: nav.cum[bi]-done, _o: Core.distToLine(flat, r.lat, r.lng) }); })
+        .filter(r=>r._a>150 && r._o<=500).sort((a,b)=>a._a-b._a)
+        .map(r=>({ name:r.name, lat:r.lat, lng:r.lng, address:'daqui a '+far(r._a)+' · '+(r._o<40 ? 'na rota' : far(r._o)+' fora da rota')+(r.address ? ' · '+r.address : '') }));
+      if (!list.length){ list = res.map(r=>Object.assign({}, r, { _d: Core.dist(o.lat, o.lng, r.lat, r.lng) })).sort((a,b)=>a._d-b._d).slice(0,6).map(r=>({ name:r.name, lat:r.lat, lng:r.lng, address:'a '+far(r._d)+' de você (fora da rota)'+(r.address ? ' · '+r.address : '') })); }
+    } else list = res.map(r=>Object.assign({}, r, { _d: Core.dist(o.lat, o.lng, r.lat, r.lng) })).sort((a,b)=>a._d-b._d).map(r=>({ name:r.name, lat:r.lat, lng:r.lng, address:'a '+far(r._d)+(r.address ? ' · '+r.address : '') }));
+    showList(list, 'Não achei posto por perto. Confira a internet.');
+    if (nav && navDest) $('destRes').querySelectorAll('.irow').forEach((row, i)=>{ const b = row.querySelector('.item'), nb = b.cloneNode(true); b.replaceWith(nb); nb.addEventListener('click', ()=>goTo(list[i], true)); }); // com rota, o posto entra como parada
+  };
+  $('gasBtn').addEventListener('click', gasFind);
+  $('stopFab').addEventListener('click', ()=>{ openPage('pgSearch'); $('gasSub').textContent = 'À frente, perto da rota. Tocar adiciona como parada'; gasFind(); });
   renderFavs();
 }
 
@@ -1879,7 +1917,7 @@ document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const direct = b.closest('.page').id==='pgSearch' || pageFromMap; pageFromMap = false; uiClose(); if (!direct) openDrawer(); }));
 if (ROUTE){
   $('searchTxt').textContent = 'Para onde vamos?';
-  $('searchBtn').addEventListener('click', ()=>{ openPage('pgSearch'); $('destQ').focus(); if (!$('destQ').value) showHome(); });
+  $('searchBtn').addEventListener('click', ()=>{ openPage('pgSearch'); $('gasSub').textContent = 'Os mais perto de você'; $('destQ').focus(); if (!$('destQ').value) showHome(); });
 }
 // o que muda de tamanho na tela principal: rota ligada (some a busca) e a bolinha do GPS, espelho do estado que fica no menu
 new MutationObserver(()=>{ document.body.classList.toggle('nav', !$('navBox').hidden); hitSync(); }).observe($('navBox'), { attributes:true, attributeFilter:['hidden'] });
