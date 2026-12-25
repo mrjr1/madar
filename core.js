@@ -290,6 +290,8 @@
         if (!ok && way.S) {
           if (road === undefined) road = roadAhead(way.S, pos, ahead, !!way.route);
           ok = road ? roadDist(way.S, road, qa, qo) <= (q ? OWN_M : ROAD_M) : !way.route;
+          // com rota, a via em frente só vale perto da rota (pista ao lado); se a rota vira antes do radar, ele não é do caminho
+          if (ok && way.route && distToLine(way.route, qa, qo) > ROUTE_M) ok = false;
         }
         if (!ok) return;
       }

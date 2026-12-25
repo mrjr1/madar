@@ -37,4 +37,11 @@ for (const file of process.argv.slice(2)) {
     if (!has(-23.53964, -46.74244)) { bad = 1; console.log('  radar de 90 da expressa não avisou'); }
   }
 }
+// rota que vira antes do radar (Av. Goiás, São Caetano, 2026-12-20): o radar da continuação reta avisa sem rota, mas não com a rota virando à direita 30 m à frente
+{
+  const pos = { lat: -23.61657, lng: -46.5599, heading: 91, speed: 8, acc: 8, moving: true, accurate: true }, route = [-23.61657, -46.5605, -23.61658, -46.55962, -23.6187, -46.55953];
+  const has = way => C.radarsAhead(R, pos, 1200, way).some(r => Math.abs(R.lat[r.i] + 23.61662) < 2e-5 && Math.abs(R.lng[r.i] + 46.55697) < 2e-5);
+  if (!has({ S })) { bad = 1; console.log('  radar da Av. Goiás não avisou sem rota'); }
+  if (has({ route, S })) { bad = 1; console.log('  radar depois da curva avisou com a rota virando antes dele'); }
+}
 process.exit(bad);
