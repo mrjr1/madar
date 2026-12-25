@@ -199,6 +199,16 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .trip svg{display:block;width:100%;height:auto;background:rgba(0,0,0,.25);border-radius:12px;margin:8px 0}
 .stats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;margin:6px 0 10px}
 .stats span{color:var(--muted)}
+.month{background:rgba(255,250,229,.08);border-radius:16px;padding:10px 14px;margin-bottom:12px}
+.month[hidden]{display:none}
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;text-transform:capitalize}
+.mhead .rb{width:40px;height:40px;background:rgba(255,250,229,.1);box-shadow:none;color:inherit;font-size:22px}
+.mhead .rb:disabled{opacity:.3}
+.maint{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.maint>div{background:rgba(255,250,229,.1);border-radius:14px;padding:8px 14px;min-height:48px}
+.maint b{display:block;font-size:15px}.maint small{color:var(--muted);font-size:13px}
+.maint.due small{color:var(--amber)}
+.maint button{min-height:48px;border:0;border-radius:14px;background:rgba(255,250,229,.1);color:var(--paper);font:inherit;font-size:14px;font-weight:600;padding:0 12px;cursor:pointer}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 0 10px}
 .two .btn{min-height:48px;font-size:15px}
 .legend>div{display:flex;align-items:center;gap:14px;min-height:60px;padding:6px 0}
@@ -404,6 +414,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <nav class="dlist">
     <button class="mi" type="button" data-page="pgTrips"><i><svg class="ico"><use href="#i-clock"/></svg></i><div><b>Viagens</b><small>Histórico, GPX e CSV</small></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgVoice"><i><svg class="ico"><use href="#i-voice"/></svg></i><div><b>Voz e avisos</b><small>Voz, tolerância, distância do aviso</small></div><em>›</em></button>
+    <button class="mi" type="button" data-page="pgMoto"><i><svg class="ico"><use href="#i-moto"/></svg></i><div><b>Minha moto</b><small>Abastecimento, odômetro e manutenção</small></div><span class="pill warn" id="motoPill" hidden>!</span><em>›</em></button>
     <button class="mi" type="button" data-page="pgMine"><i><svg class="ico"><use href="#i-mark"/></svg></i><div><b>Meus radares</b><small>Marcados por você e silenciados</small></div><em>›</em></button>
     <button class="mi onlyNative" type="button" data-page="pgMap"><i><svg class="ico"><use href="#i-map"/></svg></i><div><b>Mapa e rotas</b><small>Volta automática, pedágios, rodovias</small></div><em>›</em></button>
     <button class="mi onlyNative" type="button" data-page="pgTripper"><i><svg class="ico"><use href="#i-pod"/></svg></i><div><b>Tripper Pod</b><small>Tela, radar no Pod, pareamento</small></div><span class="pill" id="tripPill" hidden>Ligado</span><em>›</em></button>
@@ -435,6 +446,10 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
 <section class="page" id="pgTrips">
   <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Viagens</h2></header>
   <div class="pbody">
+    <div class="month" id="monthBox" hidden>
+      <div class="mhead"><button class="rb" id="monPrev" type="button" aria-label="Mês anterior">‹</button><b id="monName"></b><button class="rb" id="monNext" type="button" aria-label="Mês seguinte">›</button></div>
+      <div class="stats" id="monStats"></div>
+    </div>
     <p class="help" id="tripSum" style="margin:0 0 8px"></p>
     <div id="tripList"></div>
     <div class="two"><button class="btn alt" id="tripCsv" type="button">Exportar resumo (CSV)</button><button class="btn alt" id="tripClear" type="button">Apagar tudo</button></div>
@@ -453,6 +468,26 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="lhead">Silenciados</div>
     <div class="list" id="muteList"></div>
   </div>
+</section>
+
+<!-- Conteúdo BOALI · Boali & co — a moto: quilometragem, abastecimento e lembretes de manutenção por km -->
+<section class="page" id="pgMoto">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Minha moto</h2></header>
+  <div class="pbody"><div class="opts">
+    <label class="row">Modelo
+      <select id="motoModel"><option value="classic350">Classic 350</option><option value="bullet350">Bullet 350</option><option value="hunter350">Hunter 350</option><option value="meteor350">Meteor 350</option><option value="outra">Outra moto</option></select></label>
+    <label class="row">Odômetro (km do painel) <input id="motoOdo" inputmode="numeric" maxlength="7" placeholder="não informado" style="width:7.5em;font-size:16px;border:0;border-radius:10px;padding:6px 10px;text-align:right"></label>
+    <p class="help" style="margin:0;padding:0">Informe uma vez o número do painel. O app soma os km de cada viagem gravada; se andar sem o app, corrija o número aqui.</p>
+    <div class="lhead">Combustível</div>
+    <p class="help" id="fuelInfo" style="margin:0;padding:0"></p>
+    <button class="btn" id="fuelBtn" type="button">Abasteci agora</button>
+    <label class="row">Avisar depois de rodar
+      <select id="fuelKm"><option value="0">Não avisar</option><option value="150">150 km</option><option value="200">200 km</option><option value="250">250 km</option><option value="300" selected>300 km</option><option value="350">350 km</option><option value="400">400 km</option></select></label>
+    <div class="lhead">Manutenção</div>
+    <div id="maintList"></div>
+    <div class="two"><button class="btn alt" id="maintAdd" type="button">Novo lembrete</button><button class="btn alt" id="maintReset" type="button">Voltar ao padrão do modelo</button></div>
+    <p class="help" id="maintSrc" style="margin:0;padding:0"></p>
+  </div></div>
 </section>
 
 <section class="page" id="pgVoice">
@@ -1636,6 +1671,56 @@ function keepTrip(t){
   delete t._t; delete t._p; delete t._d; delete t._h;
   const a = loadTrips(); a.push(t); while (a.length>300) a.shift(); storeTrips(a); return true;
 }
+/* ---------- minha moto (Conteúdo BOALI · Boali & co) ----------
+ * Um contador de metros rodados (ODO), somado no fim de cada viagem e independente da lista de viagens (apagar viagens não mexe nele).
+ * Sobre ele: o odômetro (número do painel informado + o que rodou depois), os km desde o último abastecimento e os lembretes de manutenção.
+ * Intervalos padrão: plano de manutenção do manual brasileiro da Classic 350 (revisão a cada 5.000 km; folga da corrente a cada 500 km;
+ * nível do óleo a cada 1.000 km; filtro de ar a cada 10.000 km; fluido de freio a cada 20.000 km). A troca de óleo entra como 10.000 km
+ * e deve ser conferida no manual. As outras 350 usam o mesmo motor e partem dos mesmos números. Tudo pode ser editado. */
+const ODO = 'seta-odo-m', MOTO = 'seta-moto';
+const MAINT_350 = [['corrente','Corrente: folga e lubrificação',500],['nivel','Nível do óleo',1000],['revisao','Revisão na concessionária',5000],['oleo','Troca de óleo e filtro',10000],['ar','Filtro de ar',10000],['freio','Fluido de freio',20000]];
+function odoM(){ let v = null; try{ v = localStorage.getItem(ODO); }catch(e){} if (v==null){ v = loadTrips().reduce((x,t)=>x+(t.dist||0), 0); try{ localStorage.setItem(ODO, String(Math.round(v))); }catch(e){} } return (+v||0) + (trip && !sim ? trip.dist : 0); }
+function odoAdd(m){ if (!(m>0)) return; const live = trip && !sim ? trip.dist : 0; try{ localStorage.setItem(ODO, String(Math.round(odoM()-live+m))); }catch(e){} }
+function motoLoad(){
+  let o = null; try{ o = JSON.parse(localStorage.getItem(MOTO)||'null'); }catch(e){}
+  if (!o || !Array.isArray(o.items)){ const m = odoM(); o = { model:'classic350', odo:null, odoM:m, fuelM:null, fuelKm:300, fuelWarn:0, day:'', items: MAINT_350.map(x=>({ id:x[0], name:x[1], every:x[2], lastM:m })) }; }
+  return o;
+}
+function motoSave(o){ try{ localStorage.setItem(MOTO, JSON.stringify(o)); }catch(e){} }
+const kmTxt = k => Math.round(k).toLocaleString('pt-BR')+' km';
+function motoDue(o){ const m = odoM(); return o.items.map(it=>({ it, left: it.every - (m-it.lastM)/1000 })); }
+function renderMoto(){
+  const o = motoLoad(), m = odoM(), odo = o.odo==null ? null : o.odo + (m-o.odoM)/1000;
+  $('motoModel').value = o.model; if (document.activeElement !== $('motoOdo')) $('motoOdo').value = odo==null ? '' : Math.round(odo);
+  $('fuelKm').value = String(o.fuelKm);
+  const since = o.fuelM==null ? null : (m-o.fuelM)/1000;
+  $('fuelInfo').textContent = since==null ? 'Toque em "Abasteci agora" sempre que encher o tanque: o app conta os km desde então.' : kmTxt(since)+' desde o último abastecimento'+(o.fuelT ? ' ('+new Date(o.fuelT).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+')' : '')+'.';
+  const box = $('maintList'); box.innerHTML = ''; let due = 0;
+  motoDue(o).forEach(({ it, left })=>{
+    const row = document.createElement('div'); row.className = 'maint'+(left<=0 ? ' due' : ''); if (left<=0) due++;
+    const d = document.createElement('div'), n = document.createElement('b'), sm = document.createElement('small'); n.textContent = it.name;
+    sm.textContent = 'A cada '+kmTxt(it.every)+' · '+(left<=0 ? 'vencido há '+kmTxt(-left) : 'faltam '+kmTxt(left)); d.append(n, sm);
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Feito'; ok.addEventListener('click', ()=>{ const q = motoLoad(), x = q.items.find(z=>z.id===it.id); if (x){ x.lastM = odoM(); x.t = Date.now(); motoSave(q); renderMoto(); } });
+    const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = '✎'; ed.setAttribute('aria-label', 'Mudar o intervalo ou apagar');
+    ed.addEventListener('click', ()=>{ const v = prompt('"'+it.name+'": a cada quantos km? (0 apaga o lembrete)', String(it.every)); if (v==null) return; const k = parseInt(v.replace(/\D/g,''), 10);
+      const q = motoLoad(); if (!k) q.items = q.items.filter(z=>z.id!==it.id); else { const x = q.items.find(z=>z.id===it.id); if (x) x.every = Math.min(99999, k); } motoSave(q); renderMoto(); });
+    row.append(d, ok, ed); box.append(row);
+  });
+  if (!o.items.length){ const p = document.createElement('small'); p.textContent = 'Nenhum lembrete.'; box.append(p); }
+  $('maintSrc').textContent = o.model==='outra' ? 'Ajuste os intervalos pelo manual da sua moto.' : 'Intervalos do plano de manutenção do manual da Classic 350 (as outras 350 usam o mesmo motor). A troca de óleo está como 10.000 km: confira no seu manual. "Feito" recomeça a contagem daquele item.';
+  $('motoPill').hidden = !(due || (o.fuelKm>0 && since!=null && since>=o.fuelKm));
+}
+function fuelDone(){ const o = motoLoad(); o.fuelM = odoM(); o.fuelT = Date.now(); o.fuelWarn = 0; motoSave(o); renderMoto(); logAdd('E', 'abastecimento marcado'); say('Abastecimento anotado.', 1); note('Abastecimento anotado. A contagem de km recomeçou.'); }
+// avisos da moto: combustível (uma vez ao passar do valor, e de novo a cada 50 km) e manutenção vencida (uma vez por dia, ao começar a andar)
+function motoCheck(){
+  const o = motoLoad(), m = odoM(); let ch = false;
+  if (o.fuelKm>0 && o.fuelM!=null){ const since = (m-o.fuelM)/1000;
+    if (since>=o.fuelKm && (!o.fuelWarn || m-o.fuelWarn>=50000)){ o.fuelWarn = m; ch = true; const t = 'Você já rodou '+Math.round(since)+' quilômetros desde o último abastecimento.'; say(t, 1); note(t+' O botão da bomba, à direita, acha um posto.', 12000); } }
+  const day = new Date().toDateString();
+  if (o.day!==day && trip && trip.dist>200){ const due = motoDue(o).filter(x=>x.left<=0).map(x=>x.it.name);
+    if (due.length){ o.day = day; ch = true; const t = 'Manutenção vencida: '+due.slice(0,2).join(' e ')+(due.length>2 ? ' e mais '+(due.length-2) : '')+'.'; say(t, 1); note(t+' Veja em Menu › Minha moto.', 12000); } }
+  if (ch){ motoSave(o); renderMoto(); }
+}
 function tripStart(){ trip = { id:Date.now(), t0:Date.now(), t1:Date.now(), dist:0, move:0, max:0, over:0, radars:0, dest: navDest ? navDest.name : null, pts:[], routes:[], _t:null, _p:null, _d:0, _h:null }; logStart(); if (nav) routeKeep(nav); }
 function routeKeep(nv){ // guarda a rota traçada na viagem (e no registro, linha T), para comparar depois com o trajeto real
   if (!trip || !nv || !nv.pts) return;
@@ -1663,10 +1748,11 @@ function tripFix(now){
     T._d = 0; if (hd!=null) T._h = hd; T.pts.push([+fix.lat.toFixed(5), +fix.lng.toFixed(5), Math.round((now-T.t0)/1000), Math.round(fix.speed*3.6), hd==null ? -1 : hd]);
     if (T.pts.length>8000) T.pts = T.pts.filter((p,i)=>i%2===0);
   }
-  if (now-lastSave>20000){ lastSave = now; try{ localStorage.setItem(CUR, JSON.stringify(T)); localStorage.setItem('radar-sp-last', JSON.stringify({ lat:fix.lat, lng:fix.lng })); }catch(e){} logSave(); }
+  if (now-lastSave>20000){ motoCheck();
+    lastSave = now; try{ localStorage.setItem(CUR, JSON.stringify(T)); localStorage.setItem('radar-sp-last', JSON.stringify({ lat:fix.lat, lng:fix.lng })); }catch(e){} logSave(); }
 }
 function tripEnd(){
-  if (!trip) return; const t = trip; trip = null;
+  if (!trip) return; const t = trip; trip = null; odoAdd(t.dist);
   try{ localStorage.removeItem(CUR); }catch(e){}
   logEnd(keepTrip(t) ? t.id : null); renderTrips();
 }
@@ -1799,7 +1885,25 @@ function tripDetail(t){
   });
   return box;
 }
+/* Painel do mês (Conteúdo BOALI · Boali & co): soma as viagens gravadas de um mês e compara os km com o mês anterior. */
+let monSel = null;
+const monKey = ms => { const d = new Date(ms); return d.getFullYear()*12+d.getMonth(); };
+function renderMonth(){
+  const all = loadTrips(); $('monthBox').hidden = !all.length; if (!all.length) return;
+  const keys = [...new Set(all.map(t=>monKey(t.t0)))].sort((a,b)=>a-b), lastK = keys[keys.length-1];
+  if (monSel==null || monSel<keys[0] || monSel>lastK) monSel = lastK;
+  const of = k => all.filter(t=>monKey(t.t0)===k), a = of(monSel), prev = of(monSel-1), sum = (L, f) => L.reduce((x,t)=>x+(f(t)||0), 0);
+  const km = sum(a, t=>t.dist)/1000, mv = sum(a, t=>t.move), ov = sum(a, t=>t.over), pk = sum(prev, t=>t.dist)/1000;
+  $('monName').textContent = new Date(Math.floor(monSel/12), monSel%12, 1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  $('monPrev').disabled = monSel<=keys[0]; $('monNext').disabled = monSel>=lastK;
+  const g = $('monStats'); g.innerHTML = '';
+  [['Viagens', String(a.length)], ['Distância', Math.round(km).toLocaleString('pt-BR')+' km'+(pk>0 ? ' ('+(km>=pk ? '+' : '−')+Math.round(Math.abs(km-pk)/pk*100)+'% sobre o mês anterior)' : '')],
+   ['Em movimento', durTxt(mv)], ['Velocidade média', (mv>0 ? Math.round(km*1000/mv*3.6) : 0)+' km/h'], ['Velocidade máxima', Math.round(a.reduce((x,t)=>Math.max(x,t.max||0), 0))+' km/h'],
+   ['Acima do limite', durTxt(ov)+(mv>0 ? ' ('+Math.round(ov/mv*100)+'% do tempo)' : '')], ['Radares no caminho', String(sum(a, t=>t.radars))], ['Maior viagem', km1(a.reduce((x,t)=>Math.max(x,t.dist||0), 0))+' km']]
+    .forEach(([k,v])=>{ const x = document.createElement('span'); x.textContent = k; const b = document.createElement('b'); b.textContent = v; g.append(x,b); });
+}
 function renderTrips(){
+  renderMonth();
   const a = loadTrips().slice().reverse(), box = $('tripList'); box.innerHTML = '';
   const tot = a.reduce((x,t)=>x+t.dist,0), mv = a.reduce((x,t)=>x+t.move,0);
   $('tripSum').textContent = a.length ? `${a.length} ${a.length>1?'viagens':'viagem'} · ${Math.round(tot/1000)} km · ${durTxt(mv)} em movimento` : 'Nenhuma viagem gravada ainda. Toque em Ligar avisos de radar antes de sair e em Parar ao chegar; com rota, a viagem é guardada sozinha na chegada (viagens com menos de 300 m não são guardadas).';
@@ -1817,8 +1921,18 @@ $('tripCsv').addEventListener('click', ()=>{
   shareFile('viagens_'+stamp(Date.now())+'.csv', rows.map(r=>r.join(',')).join('\n')+'\n', 'text/csv');
 });
 $('tripClear').addEventListener('click', ()=>{ if (confirm('Apagar todas as viagens gravadas?')){ storeTrips([]); logStore('keys').then(k=>(k||[]).forEach(x=>{ if (x!=='cur') logStore('del', x); })); logFilePrune(true); renderTrips(); } });
-try{ const cur = JSON.parse(localStorage.getItem(CUR)||'null'); if (cur){ localStorage.removeItem(CUR); const ok = keepTrip(cur); logStore('get', 'cur').then(lg=>{ if (!tlog) logStore('del', 'cur'); if (ok && lg) logKeep(cur.id, lg); }); } }catch(e){} // o app fechou no meio de uma viagem
+try{ const cur = JSON.parse(localStorage.getItem(CUR)||'null'); if (cur){ localStorage.removeItem(CUR); odoAdd(cur.dist); const ok = keepTrip(cur); logStore('get', 'cur').then(lg=>{ if (!tlog) logStore('del', 'cur'); if (ok && lg) logKeep(cur.id, lg); }); } }catch(e){} // o app fechou no meio de uma viagem
 renderTrips();
+$('monPrev').addEventListener('click', ()=>{ monSel--; renderMonth(); }); $('monNext').addEventListener('click', ()=>{ monSel++; renderMonth(); });
+$('fuelBtn').addEventListener('click', fuelDone);
+$('fuelKm').addEventListener('change', ()=>{ const o = motoLoad(); o.fuelKm = +$('fuelKm').value||0; o.fuelWarn = 0; motoSave(o); renderMoto(); });
+$('motoOdo').addEventListener('change', ()=>{ const v = parseInt($('motoOdo').value.replace(/\D/g,''), 10), o = motoLoad(); o.odo = isNaN(v) ? null : v; o.odoM = odoM(); motoSave(o); renderMoto(); });
+const maintDefault = () => { const o = motoLoad(), m = odoM(); o.items = o.model==='outra' ? [] : MAINT_350.map(x=>({ id:x[0], name:x[1], every:x[2], lastM:m })); motoSave(o); renderMoto(); };
+$('motoModel').addEventListener('change', ()=>{ const o = motoLoad(); o.model = $('motoModel').value; motoSave(o); if (confirm('Trocar os lembretes pelos do padrão deste modelo? As contagens recomeçam do zero.')) maintDefault(); else renderMoto(); });
+$('maintReset').addEventListener('click', ()=>{ if (confirm('Voltar aos lembretes padrão? As contagens recomeçam do zero.')) maintDefault(); });
+$('maintAdd').addEventListener('click', ()=>{ const nm = (prompt('Nome do lembrete (por exemplo: Pneus, Pastilhas):')||'').trim(); if (!nm) return; const k = parseInt((prompt('A cada quantos km?', '5000')||'').replace(/\D/g,''), 10); if (!k) return;
+  const o = motoLoad(); o.items.push({ id:'x'+Date.now(), name:nm.slice(0,40), every:Math.min(99999, k), lastM:odoM() }); motoSave(o); renderMoto(); });
+renderMoto();
 
 // Simulação: vai de radar em radar perto de você (ou da Av. Paulista). Começa a 650 m de cada um,
 // anda acima do limite para ouvir os dois avisos e, ao passar, segue para o próximo. Tempo em velocidade 2x.
@@ -1913,7 +2027,7 @@ $('markMenu').addEventListener('click', e=>{ e.stopPropagation(); const b = e.ta
 $('mineFix').addEventListener('click', ()=>mineAdd(false)); $('mineMov').addEventListener('click', ()=>mineAdd(true)); $('mineMute').addEventListener('click', mineMute);
 renderMine();
 sndUi();
-document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; if (b.dataset.page==='pgMine') renderMine(); openPage(b.dataset.page); }));
+document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; if (b.dataset.page==='pgMine') renderMine(); if (b.dataset.page==='pgMoto') renderMoto(); openPage(b.dataset.page); }));
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const direct = b.closest('.page').id==='pgSearch' || pageFromMap; pageFromMap = false; uiClose(); if (!direct) openDrawer(); }));
 if (ROUTE){
   $('searchTxt').textContent = 'Para onde vamos?';
