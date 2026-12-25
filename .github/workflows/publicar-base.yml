@@ -1,5 +1,6 @@
 # Conteúdo BOALI · Boali & co — Seta a Seta
-# Todo dia copia a release mais nova do Pardal (radares, radar portátil, câmeras e trechos de limite de SP)
+# Todo dia copia a release mais nova do Pardal (radares, radar portátil, câmeras, lombadas, pedágios e trechos de limite de SP)
+# e as pistas proibidas para moto do OpenStreetMap
 # para a branch "dados", que o app lê. A branch tem sempre um commit só, para o repositório não crescer.
 name: Publicar base diária
 on:
@@ -7,6 +8,11 @@ on:
     - cron: '30 6 * * *'    # 3h30 em Brasília, depois da release diária do Pardal
     - cron: '30 13 * * *'   # 10h30 em Brasília, caso a release tenha atrasado
   workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Refazer mesmo sem release nova do Pardal'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: publicar-base
@@ -19,6 +25,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Monta a base
+        env:
+          FORCAR: ${{ inputs.forcar && '1' || '' }}
         run: |
           if git fetch --depth 1 origin dados 2>/dev/null; then git show FETCH_HEAD:base-SP.json > /tmp/atual.json || true; fi
           python3 scripts/build_base.py /tmp/pub /tmp/atual.json
