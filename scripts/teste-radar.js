@@ -44,4 +44,13 @@ for (const file of process.argv.slice(2)) {
   if (!has({ S })) { bad = 1; console.log('  radar da Av. Goiás não avisou sem rota'); }
   if (has({ route, S })) { bad = 1; console.log('  radar depois da curva avisou com a rota virando antes dele'); }
 }
+// rota que vai e volta pela mesma avenida (Av. Goiás, 2026-12-20): na ida só o radar da pista de ida; na volta só o da pista de volta
+{
+  const route = [-23.61641, -46.56, -23.61636, -46.56455, -23.61425, -46.56455, -23.61425, -46.56556, -23.6164, -46.5655, -23.61651, -46.5645, -23.61651, -46.56], cum = [0];
+  for (let i = 2; i < route.length; i += 2) cum.push(cum[cum.length - 1] + C.dist(route[i - 2], route[i - 1], route[i], route[i + 1]));
+  const got = (lat, lng, heading, along) => C.radarsAhead(R, { lat, lng, heading, speed: 10, acc: 8, moving: true, accurate: true }, 1200, { route, cum, along, S }).map(r => R.lat[r.i].toFixed(5));
+  const ida = got(-23.61644, -46.56107, 270, 100), volta = got(-23.6165, -46.56478, 90, cum[5]);
+  if (!ida.includes('-23.61638') || ida.includes('-23.61651')) { bad = 1; console.log('  Av. Goiás, ida: avisou ' + ida); }
+  if (!volta.includes('-23.61651') || volta.includes('-23.61638')) { bad = 1; console.log('  Av. Goiás, volta: avisou ' + volta); }
+}
 process.exit(bad);

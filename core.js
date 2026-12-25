@@ -270,8 +270,15 @@
     return c[i] = [a1 + t * (a2 - a1), o1 + t * (o2 - o1)];
   }
 
+  // pedaço da rota (lista plana lat, lng) entre duas distâncias percorridas; cum = distância acumulada em cada ponto
+  function routeWin(flat, cum, a0, a1) {
+    var i = 0, n = cum.length, j;
+    while (i < n - 2 && cum[i + 1] < a0) i++;
+    for (j = i + 1; j < n - 1 && cum[j] < a1; j++);
+    return flat.slice(i * 2, j * 2 + 2);
+  }
   /* Radares à frente: até `ahead` metros, dentro de um cone do rumo, no sentido fiscalizado e no caminho da moto.
-   * way (opcional) diz qual é o caminho: { route: [lat, lng, ...], S } = radares da rota ou da via em que a moto está de fato,
+   * way (opcional) diz qual é o caminho: { route: [lat, lng, ...], cum, along, S } = radares da rota ou da via em que a moto está de fato,
    * seguindo em frente (a rota pode estar desenhada na pista ao lado); { S: trechos } = sem rota (ou fora dela), radares das vias à frente (roadAhead).
    * Radar com via conhecida (radarRoad): a via dele tem que estar a até OWN_M do caminho; sem via conhecida, o radar a até ROUTE_M da rota ou ROAD_M da via.
    * Sem way, ou sem rota e com a posição fora de qualquer via, vale só o cone. */
@@ -286,12 +293,15 @@
       if (rd >= 0 && angDiff(rd, pos.heading) > 60) return; // outro sentido (vale também com GPS ruim ou devagar: o rumo é o mesmo do cone)
       if (way) {
         var q = way.S ? radarRoad(Rd, way.S, i) : null, qa = q ? q[0] : Rd.lat[i], qo = q ? q[1] : Rd.lng[i];
-        var ok = way.route ? distToLine(way.route, qa, qo) <= (q ? OWN_M : ROUTE_M) : false;
+        // com o avanço na rota (cum, along), só conta o trecho em que a moto vai passar pelo radar: de onde ela está até pouco além dele.
+        // Assim o radar da pista de volta só avisa na volta. Na dúvida (as duas pernas coladas no radar), avisa nas duas.
+        var rt = way.route ? (way.cum && way.along != null ? routeWin(way.route, way.cum, way.along - 50, way.along + d * 2 + 150) : way.route) : null;
+        var ok = rt ? distToLine(rt, qa, qo) <= (q ? OWN_M : ROUTE_M) : false;
         if (!ok && way.S) {
           if (road === undefined) road = roadAhead(way.S, pos, ahead, !!way.route);
           ok = road ? roadDist(way.S, road, qa, qo) <= (q ? OWN_M : ROAD_M) : !way.route;
           // com rota, a via em frente só vale perto da rota (pista ao lado); se a rota vira antes do radar, ele não é do caminho
-          if (ok && way.route && distToLine(way.route, qa, qo) > ROUTE_M) ok = false;
+          if (ok && rt && distToLine(rt, qa, qo) > ROUTE_M) ok = false;
         }
         if (!ok) return;
       }
