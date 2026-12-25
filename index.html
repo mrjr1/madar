@@ -338,6 +338,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <symbol id="i-snd-off" viewBox="0 0 36 36"><path d="M5 14v8h5l7 6V8l-7 6H5zM6 31L31 5"/></symbol>
   <symbol id="i-link-on" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><path d="M8.5 20.5v-2.5a2 2 0 0 1 2-2h3.5M12.5 14l2 2-2 2" stroke-width="1.6"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M19 18h6"/></symbol>
   <symbol id="i-link-off" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M6 31L31 5"/></symbol>
+  <symbol id="i-lim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 15.5l1-7M12.5 15.5h2.2a1.8 1.8 0 0 0 0-3.6h-1.5l.4-3.4h3"/></symbol>
   <symbol id="i-mark" viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-10.2A6 6 0 0 1 12 5a6 6 0 0 1 6 5.8C18 15.4 12 21 12 21z"/><path d="M12 8.5v5M9.5 11h5"/></symbol>
   <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7 8h5v4H7zM14 12h1.5a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/></symbol>
   <symbol id="i-moto" viewBox="0 0 24 24"><circle cx="5.5" cy="16" r="3"/><circle cx="18.5" cy="16" r="3"/><path d="M5.5 16l4-6h4l2.5 6M9.5 10l-1-2H6M13.5 10l2-3h2.5M11 16h4.5"/></symbol>
@@ -415,6 +416,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <nav class="dlist">
     <button class="mi" type="button" data-page="pgTrips"><i><svg class="ico"><use href="#i-clock"/></svg></i><div><b>Viagens</b><small>Histórico, GPX e CSV</small></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgVoice"><i><svg class="ico"><use href="#i-voice"/></svg></i><div><b>Voz e avisos</b><small>Voz, tolerância, distância do aviso</small></div><em>›</em></button>
+    <button class="mi" type="button" data-page="pgLims"><i><svg class="ico"><use href="#i-lim"/></svg></i><div><b>Meus limites</b><small>Limites de velocidade corrigidos por você</small></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgMoto"><i><svg class="ico"><use href="#i-moto"/></svg></i><div><b>Minha moto</b><small>Abastecimento, odômetro e manutenção</small></div><span class="pill warn" id="motoPill" hidden>!</span><em>›</em></button>
     <button class="mi" type="button" data-page="pgMine"><i><svg class="ico"><use href="#i-mark"/></svg></i><div><b>Meus radares</b><small>Marcados por você e silenciados</small></div><em>›</em></button>
     <button class="mi onlyNative" type="button" data-page="pgMap"><i><svg class="ico"><use href="#i-map"/></svg></i><div><b>Mapa e rotas</b><small>Volta automática, pedágios, rodovias</small></div><em>›</em></button>
@@ -468,6 +470,22 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="list" id="mineList"></div>
     <div class="lhead">Silenciados</div>
     <div class="list" id="muteList"></div>
+  </div>
+</section>
+
+<!-- Conteúdo BOALI · Boali & co — limites de velocidade corrigidos pela pessoa -->
+<section class="page" id="pgLims">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Meus limites</h2></header>
+  <div class="pbody">
+    <p class="help" style="margin:0 0 8px">Se o limite que o app mostra não é o da placa, corrija aqui. A correção vale para a pista em que você está (a pista ao lado não muda), fica guardada no aparelho e continua valendo quando a base é atualizada. Também abre tocando na placa de limite do mapa.</p>
+    <div class="list"><div class="item"><b id="limHere">Ligue os avisos de radar para corrigir o limite do lugar em que você está.</b><small id="limHereSub"></small></div></div>
+    <label class="row">Limite certo
+      <select id="limNew"><option>20</option><option>30</option><option>40</option><option>50</option><option selected>60</option><option>70</option><option>80</option><option>90</option><option>100</option><option>110</option><option>120</option></select></label>
+    <label class="row">Vale para
+      <select id="limScope"><option value="1">até o limite mudar</option><option value="0">só este trecho</option></select></label>
+    <button class="btn alt" id="limAdd" type="button">Corrigir o limite daqui</button>
+    <div class="lhead">Corrigidos por você</div>
+    <div class="list" id="limList"></div>
   </div>
 </section>
 
@@ -898,7 +916,8 @@ async function loadData(force, manual){
   const radars = await rBlob.text(), seg = await sBlob.arrayBuffer();
   const done = d => {
     R0 = d.R; S = Core.indexSegments(d.S); setBar(null);
-    radarsRebuild();
+    limsApply(true);
+    radarsRebuild(); limsSeed();
     showBase(meta); ready(res);
   };
   let ready; const whenReady = new Promise(r => ready = r);
@@ -929,11 +948,69 @@ function radarsRebuild(){
   if (!R0) return;
   const m = mineLoad(), was = []; if (R) alertState.forEach((o, i)=>was.push([R.lat[i], R.lng[i], o])); // os números dos radares mudam: leva os avisos já dados para os números novos
   R = Core.buildIndex(Core.mergeRadars(R0, m.add, m.mute));
-  if (S) try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
+  if (S) try{ Core.fillRadarLimits(R, S); Core.limRadars(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via; radar em via corrigida segue a correção
   alertState.clear(); delete secState.cur; delete secState.done;
   was.forEach(x=>Core.near(R, x[0], x[1], 1, i=>alertState.set(i, x[2])));
   if (nav) routeScan(nav);
   if (mapOn){ mapRad = null; mapRadars(opt(), true); }
+}
+/* Meus limites (Conteúdo BOALI · Boali & co): correções de limite feitas pela pessoa, guardadas no aparelho (localStorage `seta-meus-limites`).
+ * Cada uma: { t, lim, was (limite da base), name, one, len, parts: [[lat*1e5, lng*1e5, ...]], src: 'app' | 'inicial' }. A base não muda:
+ * Core.limApply acha as linhas pelo desenho a cada base carregada. As primeiras (Marginal Pinheiros) vêm de data/limites-iniciais.json
+ * e entram uma vez só, como se a pessoa as tivesse criado: aparecem na lista e podem ser apagadas. */
+const LIMS = 'seta-meus-limites', LIMS_SEED = 'seta-limites-iniciais';
+let limsOn = []; // para cada correção, o que Core.limApply achou na base atual
+function limsLoad(){ try{ const a = JSON.parse(localStorage.getItem(LIMS)||'[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+function limsApply(quiet){
+  if (!S) return;
+  try{ limsOn = Core.limApply(S, limsLoad()); }catch(e){ console.warn('limites corrigidos', e); limsOn = []; }
+  curLim = null; limHold = null;
+  if (!quiet){ radarsRebuild(); if (fix && (watchId!=null || sim)) tick(); }
+  renderLims();
+}
+function limsSave(a){ try{ localStorage.setItem(LIMS, JSON.stringify(a)); }catch(e){ note('Sem espaço no aparelho para guardar a correção.'); } limsApply(); }
+async function limsSeed(){
+  try{
+    const r = await fetch('data/limites-iniciais.json'); if (!r.ok) return; const j = await r.json();
+    let got = []; try{ got = JSON.parse(localStorage.getItem(LIMS_SEED)||'[]'); }catch(e){}
+    const add = (j.items||[]).filter(c=>c.id && !got.includes(c.id)); if (!add.length) return;
+    const a = limsLoad(); add.forEach(c=>{ a.push(Object.assign({ t: Date.now(), src: 'inicial' }, c)); got.push(c.id); });
+    localStorage.setItem(LIMS_SEED, JSON.stringify(got)); limsSave(a);
+  }catch(e){ console.warn('limites iniciais', e); }
+}
+function limHere(){ // trecho em que a moto está, pelo mesmo encaixe do aviso de limite
+  if (!S || !fix || (watchId==null && !sim)) return null;
+  const m = curLim || Core.matchSegment(S, fix, null); if (!m) return null;
+  return { m, st: Core.limStretch(S, m.line, $('limScope').value==='1') };
+}
+function limAdd(){
+  const h = limHere(); if (!h){ note('Ligue os avisos de radar e fique na via: a correção vale para a pista em que você está.'); return; }
+  const lim = +$('limNew').value, a = limsLoad(), base = S.lim0 ? S.lim0[h.m.line] : h.m.lim;
+  if (lim===h.m.lim){ note('O limite deste trecho já é '+lim+' km/h.'); return; }
+  // correções antigas que ficam inteiras dentro da nova saem; se o limite novo é o da própria base, a nova nem precisa entrar
+  const inNew = new Set(h.st.lines), keep = a.filter((c, i)=>!(limsOn[i] && limsOn[i].lines.length && limsOn[i].lines.every(l=>inNew.has(l))));
+  if (lim!==base) keep.push({ t: Date.now(), lim, was: base, one: h.st.one, len: Math.round(h.st.len), parts: h.st.parts, src: 'app', at: [+fix.lat.toFixed(5), +fix.lng.toFixed(5)] });
+  if (lim===base && keep.length===a.length){ note('Este trecho faz parte de uma correção maior. Para voltar ao limite da base, apague a correção na lista.', 9000); return; }
+  if (keep.length>200) keep.shift();
+  logAdd('E', 'limite corrigido: '+base+' para '+lim+' em '+Math.round(h.st.len)+' m');
+  limsSave(keep);
+  say('Limite corrigido para '+lim+'.', 1, 'radar'); note('Limite corrigido para '+lim+' km/h em '+fmtD(h.st.len)+' desta pista.');
+}
+function renderLims(){
+  const box = $('limList'); if (!box) return; const a = limsLoad(), h = limHere();
+  $('limHere').textContent = h ? 'Aqui o app usa '+h.m.lim+' km/h'+(S.user && S.user[h.m.line] ? ' (corrigido por você; a base diz '+S.lim0[h.m.line]+')' : h.m.flag===2 ? ' (estimado)' : '') : S && fix && (watchId!=null || sim) ? 'Não achei a via em que você está.' : 'Ligue os avisos de radar para corrigir o limite do lugar em que você está.';
+  $('limHereSub').textContent = h ? 'A correção pega '+fmtD(h.st.len)+' desta pista.' : '';
+  box.innerHTML = '';
+  if (!a.length){ const p = document.createElement('small'); p.textContent = 'Nenhum limite corrigido ainda.'; box.append(p); return; }
+  a.map((c, i)=>[c, i]).reverse().forEach(([c, i])=>{
+    const on = limsOn[i], row = document.createElement('div'); row.className = 'irow';
+    const b = document.createElement('div'); b.className = 'item'; const n = document.createElement('b'); n.textContent = (c.name ? c.name : 'Trecho de '+fmtD(c.len||0))+' · '+(c.was ? c.was+' para ' : '')+c.lim+' km/h';
+    const sub = document.createElement('small'); sub.textContent = (c.t ? new Date(c.t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'})+' · ' : '')+(!S ? '' : on && on.m>0 ? 'valendo em '+fmtD(on.m) : 'trecho não encontrado na base atual');
+    b.append(n, sub);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'star'; x.textContent = '✕'; x.setAttribute('aria-label', 'Apagar esta correção');
+    x.addEventListener('click', ()=>{ limsSave(limsLoad().filter(z=>!(z.t===c.t && z.lim===c.lim && z.len===c.len && z.id===c.id))); });
+    row.append(b, x); box.append(row);
+  });
 }
 function note(t, ms){ showBanner(t); hitSync(); setTimeout(()=>{ if ($('banner').textContent===t){ showBanner(''); hitSync(); } }, ms||6000); }
 function mineAdd(movel){
@@ -1026,11 +1103,11 @@ function tick(){
 
   // limite da via
   let c = Core.matchSegment(S, fix, curLim);
-  if (c && c.flag===2 && !o.est) c = null;
+  if (c && c.flag===2 && !o.est && !(S.user && S.user[c.line])) c = null;
   if (c){ curLim = c; limTravel = 0; }
   else if (curLim && limTravel>250) curLim = null; // cruzamento ou falha do GPS: segura o último limite por 250 m
   const sign = $('sign');
-  if (curLim){ sign.classList.remove('none'); $('lim').textContent = curLim.lim; $('limSrc').textContent = curLim.flag===2 ? 'estimado' : curLim.flag===0 ? 'oficial' : 'sinalizado'; }
+  if (curLim){ sign.classList.remove('none'); $('lim').textContent = curLim.lim; $('limSrc').textContent = S.user && S.user[curLim.line] ? 'corrigido' : curLim.flag===2 ? 'estimado' : curLim.flag===0 ? 'oficial' : 'sinalizado'; }
   else { sign.classList.add('none'); $('lim').textContent='?'; $('limSrc').textContent='limite da via'; }
 
   // fala a troca de limite depois de 2 leituras iguais
@@ -2152,10 +2229,12 @@ function markMenu(open){
 }
 $('markFab').addEventListener('click', e=>{ e.stopPropagation(); unlockAudio(); if (!$('sndMenu').hidden) sndMenu(false); markMenu($('markMenu').hidden); });
 $('markMenu').addEventListener('click', e=>{ e.stopPropagation(); const b = e.target.closest('button'); if (!b || b.disabled) return; markMenu(false); if (b.dataset.k==='mudo') mineMute(); else mineAdd(b.dataset.k==='movel'); });
+$('limAdd').addEventListener('click', limAdd); $('limScope').addEventListener('change', renderLims);
+$('sign').addEventListener('click', ()=>{ if (curLim) $('limNew').value = String(curLim.lim); renderLims(); openPage('pgLims'); pageFromMap = true; });
 $('mineFix').addEventListener('click', ()=>mineAdd(false)); $('mineMov').addEventListener('click', ()=>mineAdd(true)); $('mineMute').addEventListener('click', mineMute);
 renderMine();
 sndUi();
-document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; if (b.dataset.page==='pgMine') renderMine(); if (b.dataset.page==='pgMoto') renderMoto(); openPage(b.dataset.page); }));
+document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; if (b.dataset.page==='pgMine') renderMine(); if (b.dataset.page==='pgLims') renderLims(); if (b.dataset.page==='pgMoto') renderMoto(); openPage(b.dataset.page); }));
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const direct = b.closest('.page').id==='pgSearch' || pageFromMap; pageFromMap = false; uiClose(); if (!direct) openDrawer(); }));
 if (ROUTE){
   $('searchTxt').textContent = 'Para onde vamos?';

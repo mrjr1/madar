@@ -826,6 +826,123 @@
     return out;
   }
 
+  /* Conteúdo BOALI · Boali & co — limite corrigido pela pessoa (o par do radar marcado à mão).
+   * A base não é alterada: a correção guarda o desenho do trecho (parts: [[lat*1e5, lng*1e5, ...]] no sentido da via) e o limite novo,
+   * e a cada base carregada limApply acha de novo as linhas que seguem esse desenho (a até 8 m, mesmo sentido, 60% do comprimento
+   * da linha coberto). Por isso a correção fica na pista certa mesmo com a local a poucos metros da expressa, e uma base nova que
+   * mude os números das linhas não perde nem desloca nada. S.lim0 guarda os limites da base; S.user[linha] = nº da correção + 1. */
+  function lineStarts(S) {
+    if (S.ls) return S.ls;
+    var n = S.lim.length, nv = S.vLat.length, ls = new Uint32Array(n + 1);
+    for (var v = nv - 1; v >= 0; v--) ls[S.vLine[v]] = v;
+    ls[n] = nv; return (S.ls = ls);
+  }
+  // Trecho a corrigir a partir de uma linha: só ela, ou (whole) seguindo para a frente e para trás enquanto a via continuar com o mesmo limite.
+  // Devolve { lines: [nº das linhas], parts: [[lat*1e5, lng*1e5, ...]], len (m), lim }
+  function limStretch(S, line, whole) {
+    var ls = lineStarts(S), L0 = S.lim0 || S.lim, lim = L0[line], one = S.flag[line] & 4, MAXM = 40000;
+    function vb(a, b) { return bearing(S.vLat[a] / 1e5, S.vLng[a] / 1e5, S.vLat[b] / 1e5, S.vLng[b] / 1e5); }
+    function same(a, b) { return Math.abs(S.vLat[a] - S.vLat[b]) <= 1 && Math.abs(S.vLng[a] - S.vLng[b]) <= 1; }
+    function llen(l) { var t = 0; for (var v = ls[l]; v < ls[l + 1] - 1; v++) t += dist(S.vLat[v] / 1e5, S.vLng[v] / 1e5, S.vLat[v + 1] / 1e5, S.vLng[v + 1] / 1e5); return t; }
+    var chain = [[line, 0]], used = {}, len = llen(line); used[line] = 1;
+    function grow(fwd) {
+      for (;;) {
+        var e = fwd ? chain[chain.length - 1] : chain[0], a = ls[e[0]], b = ls[e[0] + 1] - 1;
+        if (b <= a) return;
+        // ponta de saída (para a frente) ou de entrada (para trás) e o rumo ali, no sentido da viagem
+        var tip = fwd ? (e[1] ? a : b) : (e[1] ? b : a);
+        var hb = fwd ? (e[1] ? vb(a + 1, a) : vb(b - 1, b)) : (e[1] ? vb(b, b - 1) : vb(a, a + 1));
+        var ci = S.cell.get(key(S.vLat[tip] / 1e5, S.vLng[tip] / 1e5)); if (ci === undefined) return;
+        var best = null, bt = 31, seen = {};
+        for (var q = S.cs[ci]; q < S.cs[ci + 1]; q++) {
+          var l = S.vLine[S.segs[q]]; if (seen[l] || used[l]) continue; seen[l] = 1;
+          if (L0[l] !== lim || (S.flag[l] & 4) !== one) continue;
+          var x = ls[l], y = ls[l + 1] - 1; if (y <= x) continue;
+          // encaixe normal: para a frente a linha começa na ponta; para trás, termina nela. Em mão dupla vale também a linha desenhada ao contrário.
+          for (var rev = 0; rev <= (one ? 0 : 1); rev++) {
+            var joinV = fwd ? (rev ? y : x) : (rev ? x : y); if (!same(joinV, tip)) continue;
+            var h = fwd ? (rev ? vb(y, y - 1) : vb(x, x + 1)) : (rev ? vb(x + 1, x) : vb(y - 1, y)), t = angDiff(h, hb);
+            if (t < bt) { bt = t; best = [l, rev]; }
+          }
+        }
+        if (!best) return;
+        used[best[0]] = 1; len += llen(best[0]); if (fwd) chain.push(best); else chain.unshift(best);
+        if (len > MAXM || chain.length > 3000) return;
+      }
+    }
+    if (whole) { grow(true); grow(false); }
+    var part = [], lines = [];
+    chain.forEach(function (e) {
+      lines.push(e[0]);
+      var a = ls[e[0]], b = ls[e[0] + 1] - 1, v;
+      function add(v) { var n = part.length; if (n && part[n - 2] === S.vLat[v] && part[n - 1] === S.vLng[v]) return; part.push(S.vLat[v], S.vLng[v]); }
+      if (e[1]) for (v = b; v >= a; v--) add(v); else for (v = a; v <= b; v++) add(v);
+    });
+    return { lines: lines, parts: [part], len: len, lim: lim, one: one ? 1 : 0 };
+  }
+  // Aplica as correções (na ordem: a mais nova vence). Devolve, para cada uma, { m: metros valendo, lines: [linhas] }.
+  function limApply(S, list) {
+    var ls = lineStarts(S), n = S.lim.length, out = [];
+    if (!S.lim0) S.lim0 = S.lim.slice(); else S.lim.set(S.lim0);
+    S.user = new Uint16Array(n);
+    var M = 111320 / 1e5, TOL = 8;
+    (list || []).forEach(function (c, ci) {
+      var res = { m: 0, lines: [] }; out.push(res);
+      if (!c || !(c.lim > 0) || !c.parts) return;
+      c.parts.forEach(function (P) {
+        if (!P || P.length < 4) return;
+        var cosl = Math.cos(P[0] / 1e5 * D2R), cand = {}, i, k;
+        // distância (m) de um ponto ao desenho e o rumo do pedaço mais próximo; i0/i1 limitam a busca
+        function nearP(la, lo) {
+          var bd = 1e9, bh = 0;
+          for (var i = 0; i + 3 < P.length; i += 2) {
+            var ax = (P[i + 1] - lo) * cosl * M, ay = (P[i] - la) * M, bx = (P[i + 3] - lo) * cosl * M, by = (P[i + 2] - la) * M;
+            if ((ax > 60 && bx > 60) || (ax < -60 && bx < -60) || (ay > 60 && by > 60) || (ay < -60 && by < -60)) continue;
+            var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+            var cx = ax + t * dx, cy = ay + t * dy, d = Math.sqrt(cx * cx + cy * cy);
+            if (d < bd) { bd = d; bh = (Math.atan2(dx, dy) / D2R + 360) % 360; }
+          }
+          return [bd, bh];
+        }
+        // linhas candidatas: as que passam pelas células do desenho
+        for (i = 0; i + 3 < P.length; i += 2) {
+          var a1 = P[i] / 1e5, o1 = P[i + 1] / 1e5, a2 = P[i + 2] / 1e5, o2 = P[i + 3] / 1e5, st = Math.max(1, Math.ceil(dist(a1, o1, a2, o2) / 100));
+          for (k = 0; k <= st; k++) {
+            var cx = S.cell.get(key(a1 + (a2 - a1) * k / st, o1 + (o2 - o1) * k / st)); if (cx === undefined) continue;
+            for (var q = S.cs[cx]; q < S.cs[cx + 1]; q++) cand[S.vLine[S.segs[q]]] = 1;
+          }
+        }
+        for (var l in cand) {
+          l = +l; if (S.user[l] === ci + 1) continue;
+          var tot = 0, cov = 0, one = S.flag[l] & 4;
+          for (var v = ls[l]; v < ls[l + 1] - 1; v++) {
+            var la1 = S.vLat[v], lo1 = S.vLng[v], la2 = S.vLat[v + 1], lo2 = S.vLng[v + 1];
+            var sl = dist(la1 / 1e5, lo1 / 1e5, la2 / 1e5, lo2 / 1e5); if (!sl) continue;
+            var sh = bearing(la1 / 1e5, lo1 / 1e5, la2 / 1e5, lo2 / 1e5), ns = Math.max(1, Math.round(sl / 20));
+            for (k = 0; k < ns; k++) {
+              var t = (k + 0.5) / ns, r = nearP(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t), df = angDiff(r[1], sh);
+              if (!one || !c.one) df = Math.min(df, 180 - df);
+              tot += sl / ns; if (r[0] <= TOL && df <= 25) cov += sl / ns;
+            }
+          }
+          if (tot > 0 && cov / tot >= 0.6) { S.lim[l] = c.lim; S.user[l] = ci + 1; res.m += tot; res.lines.push(l); }
+        }
+      });
+    });
+    return out;
+  }
+  // Radar da base com o mesmo limite errado da via corrigida passa a valer o limite corrigido (Rd.limVia = 1, como o limite herdado). Devolve quantos.
+  function limRadars(Rd, S) {
+    if (!S.user || !S.lim0) return 0;
+    var c = 0; Rd.limVia = Rd.limVia || new Uint8Array(Rd.lat.length);
+    for (var i = 0; i < Rd.lat.length; i++) {
+      if (!Rd.lim[i] || (Rd.mine && Rd.mine[i])) continue;
+      var m = matchSegment(S, { lat: Rd.lat[i], lng: Rd.lng[i], heading: Rd.dir[i] >= 0 ? Rd.dir[i] : null, moving: true, acc: 8, speed: 0 }, null);
+      if (m && m.d <= 25 && S.user[m.line] && Rd.lim[i] === S.lim0[m.line] && Rd.lim[i] !== S.lim[m.line]) { Rd.lim[i] = S.lim[m.line]; Rd.limVia[i] = 1; c++; }
+    }
+    return c;
+  }
+
   /* Conteúdo BOALI · Boali & co — pista proibida para moto (vias com motorcycle=no no OpenStreetMap, ex.: as expressas das marginais).
    * Arquivo da base diária: { n: [nomes], w: [[nº do nome ou -1, mão única 1/0, lat*1e5, lng*1e5, lat, lng, ...]] }.
    * A pista local fica a poucos metros da expressa, então tudo aqui é por geometria e sentido, com folga pequena:
@@ -936,6 +1053,6 @@
   }
   var BUMP_KINDS = { HUMP: 0, BUMP: 0, TABLE: 0, CUSHION: 0, UNSPECIFIED: 0 }, TOLL_KINDS = { PLAZA: 0, FREE_FLOW: 1 }; // sonorizador (RUMBLE_STRIP) fica de fora
 
-  var api = { parseMoto: parseMoto, motoAt: motoAt, routeMoto: routeMoto, motoTrack: motoTrack, parsePoints: parsePoints, BUMP_KINDS: BUMP_KINDS, TOLL_KINDS: TOLL_KINDS, rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  var api = { limStretch: limStretch, limApply: limApply, limRadars: limRadars, parseMoto: parseMoto, motoAt: motoAt, routeMoto: routeMoto, motoTrack: motoTrack, parsePoints: parsePoints, BUMP_KINDS: BUMP_KINDS, TOLL_KINDS: TOLL_KINDS, rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
