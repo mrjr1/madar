@@ -118,7 +118,7 @@ body.over .sign{animation:pulse 1s infinite alternate}
 .alts>div button{width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:inherit;font-size:16px;cursor:pointer}
 .alts .alt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;min-height:52px;padding:6px 12px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .alts .alt i{grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:rgba(255,255,255,.14)}
-.alts .alt b{font-size:16px}.alts .alt small{font-size:13px;color:var(--muted)}
+.alts .alt b{font-size:16px}.alts .alt small{font-size:13px;color:var(--muted)}.alts .alt small em{font-style:normal;font-weight:700;color:#ffb020}
 .alts .alt[aria-checked=true]{background:var(--blue)}.alts .alt[aria-checked=true] small{color:inherit}
 #pasteBtn{margin-bottom:6px}
 #go{flex:1}
@@ -509,6 +509,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Avisar câmeras de faixa de ônibus e parada sobre a faixa <input type="checkbox" id="oCam" checked></label>
     <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
     <label class="row">Avisar previsão de chuva no caminho <input type="checkbox" id="oRain" checked></label>
+    <label class="row">Avisar pista proibida para moto <input type="checkbox" id="oNoMoto" checked></label>
     <label class="row">Tolerância acima do limite
       <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
     <label class="row">Primeiro aviso de radar
@@ -677,6 +678,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <p class="help">Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.</p>
     <div class="opts"><button class="btn alt" id="refresh" type="button">Atualizar base de radares</button></div>
     <p class="help" id="refreshInfo" role="status" aria-live="polite"></p>
+    <p class="help">Pistas proibidas para moto: © colaboradores do <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (ODbL). O mapa pode estar incompleto ou errado: a placa na via é que vale.</p>
     <p class="help">Previsão de chuva: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), em faixas de 15 minutos. É tendência, não promessa: olhe o céu.</p>
     <p class="help">O app confere sozinho ao abrir. A base do Pardal sai uma vez por dia, de madrugada.</p>
   </div>
@@ -692,6 +694,7 @@ const FILES = { radars: 'estados/SP/radares.csv' };
 // Base diária: cópia da release mais nova do Pardal, publicada todo dia na branch "dados" deste repositório
 const BASE = 'https://raw.githubusercontent.com/mrjr1/madar/dados/';
 let BUMPS = null, TOLLS = null; // lombadas e pedágios do Pardal, só para o mapa
+let NOMOTO = null, motoSt = {}, motoSaidAt = 0; // pistas proibidas para moto (OpenStreetMap)
 let PZ = null, CAMS = null; // extras do Pardal: trechos de radar portátil e câmeras de outras infrações
 const secState = {}, movState = {}, camState = new Map();
 const $ = id => document.getElementById(id);
@@ -702,7 +705,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls','oPodAuto','oPodPause','oLive'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls','oPodAuto','oPodPause','oLive','oNoMoto'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -829,6 +832,8 @@ async function loadExtras(cache, meta, src, force){
   CAMS = await one('c', Core.parseCams) || CAMS;
   if ($('oTolls').checked || TOLLS) TOLLS = await one('t', t=>Core.parsePoints(t, Core.TOLL_KINDS)) || TOLLS;
   if ($('oBumps').checked || BUMPS) BUMPS = await one('b', t=>Core.parsePoints(t, Core.BUMP_KINDS)) || BUMPS; // 1 MB: só baixa com a opção ligada
+  NOMOTO = await one('m', Core.parseMoto) || NOMOTO; // pistas proibidas para moto (OpenStreetMap); só vem na base diária
+  if (NOMOTO && nav && !nav.moto){ nav.moto = motoScan(nav); if (alts) altShow(alts); }
   if (mapOn && R){ mapRad = null; mapRadars(opt(), true); }
   try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
 }
@@ -840,7 +845,7 @@ async function dataSource(DATA){
     if (!b.files.r || !b.files.s) throw new Error('índice incompleto');
     // lombadas e pedágios: da base diária quando ela os traz; senão, direto do Pardal (conferidos pela data da base)
     const raw = (file, bytes) => ({ url: RAW+'estados/SP/'+file, sha: 'pardal-'+b.built_at, bytes });
-    return { built: b.built_at, r: f('r'), s: f('s'), p: f('p'), c: f('c'), b: f('b') || raw('lombadas.csv', 980000), t: f('t') || raw('pedagios.csv', 12000) };
+    return { built: b.built_at, r: f('r'), s: f('s'), p: f('p'), c: f('c'), b: f('b') || raw('lombadas.csv', 980000), t: f('t') || raw('pedagios.csv', 12000), m: f('m') };
   }catch(e){ console.warn('base diária indisponível, usando o Pardal direto', e); }
   const [cat, seg] = await Promise.all([ j(RAW+'catalogo.json'), j(DATA+'trechos-SP.json') ]);
   const sp = cat.ufs.SP, f = e => sp[e] && sp[e].file && { url: RAW+sp[e].file, sha: sp[e].sha256, bytes: sp[e].bytes };
@@ -1075,6 +1080,7 @@ function tick(){
   liveSync(n);
   podPauseTick();
   rainCheck();
+  motoTick();
 }
 
 /* ---------- chuva no caminho (Conteúdo BOALI · Boali & co) ----------
@@ -1514,6 +1520,30 @@ if (MAPV){
 function navUse(nv, why){
   nav = nv; nv.id = Date.now(); logAdd('E', why+': '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(navDest ? navDest.name : ''));
   routeKeep(nv); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; mapRoute();
+  nv.moto = motoScan(nv); if (nv.moto && nv.moto.length) logAdd('E', 'rota por pista proibida para moto: '+nv.moto.map(m=>Math.round(m.a)+'-'+Math.round(m.b)+' m '+m.name).join('; '));
+}
+/* Pista proibida para moto (Conteúdo BOALI · Boali & co): trechos com motorcycle=no no OpenStreetMap, quase todos as pistas expressas das marginais.
+ * Com rota: avisa ao traçar (e no cartão de rotas) e de novo uns 600 m antes de cada trecho. Sem rota, ou fora dela: Core.motoTrack, que só fala
+ * depois de 300 m seguidos em cima da pista com GPS bom. Em cima da rota vale a rota: a pista local fica a poucos metros e o GPS não separa as duas. */
+function motoScan(nv){ return NOMOTO && $('oNoMoto').checked ? Core.routeMoto(NOMOTO, nv) : null; }
+const motoLen = nv => (nv.moto || []).reduce((t, m)=>t+m.b-m.a, 0);
+function motoRouteSay(nv, re){ // devolve a frase para juntar ao anúncio da rota e mostra o detalhe na tela
+  if (!nv.moto || !nv.moto.length || (re && Date.now()-motoSaidAt < 300000)) return '';
+  motoSaidAt = Date.now(); const nm = [...new Set(nv.moto.map(m=>m.name).filter(Boolean))].slice(0, 2).join(', ');
+  setTimeout(()=>note('A rota passa por '+fmtD(motoLen(nv))+' de pista proibida para moto'+(nm ? ' ('+nm+')' : '')+'. Confira as placas.', 12000), 300);
+  return ' Atenção: esta rota passa por pista proibida para moto.';
+}
+function motoTick(){
+  if (!NOMOTO || !$('oNoMoto').checked || !fix) return;
+  if (nav && offN===0){ // em cima da rota: avisa antes de cada trecho proibido dela
+    motoSt.m = 0; motoSt.p = null;
+    const done = navInfo && navInfo.remain!=null ? nav.total-navInfo.remain : null; if (done==null || !nav.moto) return;
+    for (const m of nav.moto){ const d = m.a-done; if (m.said || d > 600 || done > m.b-100) continue;
+      m.said = 1; say(d > 80 ? 'Em '+Core.roundM(d)+', a rota entra em pista proibida para moto.' : 'Atenção: a rota segue por pista proibida para moto.', 2, 'nav'); break; }
+    return;
+  }
+  const a = Core.motoTrack(NOMOTO, fix, motoSt, Date.now());
+  if (a){ logAdd('E', 'pista proibida para moto'+(a.name ? ': '+a.name : '')); say(a.text, a.level, 'nav'); note('Esta pista pode ser proibida para moto'+(a.name ? ' ('+a.name+')' : '')+'. Confira as placas.', 10000); }
 }
 /* Cartão de rotas (Conteúdo BOALI · Boali & co): tempo, distância e radares de cada caminho que o Apple Maps ofereceu.
  * Some sozinho em 30 s, ao andar 300 m ou num recálculo; tocar numa linha troca a rota na hora. */
@@ -1525,14 +1555,16 @@ function altShow(list){
   const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Fechar'); x.addEventListener('click', altHide); head.append(x); box.append(head);
   list.forEach((nv, k)=>{
     if (nv.nrad==null) nv.nrad = R ? Core.routeRadars(R, nv, red).length : null;
+    if (!nv.moto) nv.moto = motoScan(nv);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', nv===nav);
     const n = document.createElement('i'); n.textContent = k+1; const t = document.createElement('b'); t.textContent = durTxt(nv.time)+' · '+fmtD(nv.total);
     const sub = document.createElement('small'); sub.textContent = (nv.nrad==null ? '' : nv.nrad===0 ? 'Nenhum radar' : nv.nrad===1 ? '1 radar' : nv.nrad+' radares')+(nv.name ? (nv.nrad==null ? '' : ' · ')+'por '+nv.name : '');
+    if (nv.moto && nv.moto.length){ const w = document.createElement('em'); w.textContent = ' · pista proibida para moto ('+fmtD(motoLen(nv))+')'; sub.append(w); }
     b.append(n, t, sub);
     b.addEventListener('click', ()=>{
       if (!alts || nv===nav){ altHide(); return; }
       navUse(nv, 'rota escolhida ('+(k+1)+')');
-      say('Rota '+(k+1)+'. '+distSay(nv.total)+', '+durSay(nv.time)+(nv.nrad ? ', '+nv.nrad+(nv.nrad>1 ? ' radares.' : ' radar.') : '.'), 1, 'nav');
+      say('Rota '+(k+1)+'. '+distSay(nv.total)+', '+durSay(nv.time)+(nv.nrad ? ', '+nv.nrad+(nv.nrad>1 ? ' radares.' : ' radar.') : '.')+(nv.moto && nv.moto.length ? ' Passa por pista proibida para moto.' : ''), 1, 'nav');
       box.querySelectorAll('.alt').forEach((e, j)=>e.setAttribute('aria-checked', j===k));
       if (MAPV && mapOn){ MAPV.overview().catch(()=>{}); mapExplore('end'); } // mostra o caminho inteiro; o mapa volta sozinho
       clearTimeout(altT); altT = setTimeout(altHide, 12000); if (fix) tick();
@@ -1555,7 +1587,7 @@ async function calcRoute(re){
     if (trip) trip.dest = dest.name;
     if (!re && all.length>1) altShow(all);
     if (!re) setTimeout(()=>rainCheck(true), 4000); // depois de falar a rota, a previsão de chuva no caminho
-    say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`+(all.length>1 && !re ? (all.length>2 ? ' Há mais '+(all.length-1)+' rotas na tela.' : ' Há mais uma rota na tela.') : ''), 1, 'nav');
+    say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`+(all.length>1 && !re ? (all.length>2 ? ' Há mais '+(all.length-1)+' rotas na tela.' : ' Há mais uma rota na tela.') : '')+motoRouteSay(nv, re), 1, 'nav');
     if (fix) tick();
   }catch(e){ if (navDest === dest) showBanner('Não consegui calcular a rota: '+(e.message||e)+'. Vou tentar de novo em alguns segundos.'); }
   finally{ navBusy = false; }

@@ -814,6 +814,72 @@
     return out;
   }
 
+  /* Conteúdo BOALI · Boali & co — pista proibida para moto (vias com motorcycle=no no OpenStreetMap, ex.: as expressas das marginais).
+   * Arquivo da base diária: { n: [nomes], w: [[nº do nome ou -1, mão única 1/0, lat*1e5, lng*1e5, lat, lng, ...]] }.
+   * A pista local fica a poucos metros da expressa, então tudo aqui é por geometria e sentido, com folga pequena:
+   * parseMoto prepara os trechos e uma grade; motoAt diz se um ponto (com rumo) está em cima de uma pista proibida;
+   * routeMoto devolve os pedaços da rota que seguem por uma delas; motoTrack acompanha a moto sem rota. */
+  var MOTO_CELL = 0.002;
+  function parseMoto(text) {
+    var j = typeof text === 'string' ? JSON.parse(text) : text, W = (j && j.w) || [], segs = [], sw = [], grid = {};
+    function put(la, lo, k) { var c = Math.floor(la / MOTO_CELL) + ':' + Math.floor(lo / MOTO_CELL), g = grid[c] || (grid[c] = []); if (g[g.length - 1] !== k) g.push(k); }
+    for (var w = 0; w < W.length; w++) {
+      var a = W[w];
+      for (var i = 2; i + 3 < a.length; i += 2) {
+        var la1 = a[i] / 1e5, lo1 = a[i + 1] / 1e5, la2 = a[i + 2] / 1e5, lo2 = a[i + 3] / 1e5, k = sw.length;
+        if (la1 === la2 && lo1 === lo2) continue;
+        segs.push(la1, lo1, la2, lo2, bearing(la1, lo1, la2, lo2)); sw.push(w);
+        var n = Math.max(1, Math.ceil(dist(la1, lo1, la2, lo2) / 100));
+        for (var t = 0; t <= n; t++) put(la1 + (la2 - la1) * t / n, lo1 + (lo2 - lo1) * t / n, k);
+      }
+    }
+    return { names: (j && j.n) || [], ways: W, segs: segs, sw: sw, grid: grid, count: W.length };
+  }
+  // heading null = qualquer sentido. Devolve null ou { d (m), way, name }
+  function motoAt(M, lat, lng, heading, tol) {
+    if (!M || !M.sw.length) return null;
+    tol = tol || 12;
+    var cx = Math.floor(lat / MOTO_CELL), cy = Math.floor(lng / MOTO_CELL), kx = Math.cos(lat * D2R) * D2R * R, ky = D2R * R, best = null, S = M.segs;
+    for (var x = cx - 1; x <= cx + 1; x++) for (var y = cy - 1; y <= cy + 1; y++) {
+      var g = M.grid[x + ':' + y]; if (!g) continue;
+      for (var q = 0; q < g.length; q++) {
+        var k = g[q], o = k * 5, w = M.ways[M.sw[k]];
+        if (heading != null) { var df = angDiff(S[o + 4], heading); if (!w[1] && df > 90) df = 180 - df; if (df > 35) continue; }
+        var ax = (S[o + 1] - lng) * kx, ay = (S[o] - lat) * ky, bx = (S[o + 3] - lng) * kx, by = (S[o + 2] - lat) * ky;
+        var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+        var px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py);
+        if (d <= tol && (!best || d < best.d)) best = { d: d, way: M.sw[k], name: w[0] >= 0 ? M.names[w[0]] || '' : '' };
+      }
+    }
+    return best;
+  }
+  // Pedaços da rota (a partir de 250 m seguidos) por pista proibida: [{ a, b (metros desde o início da rota), name }]
+  function routeMoto(M, nav, minM) {
+    var out = [], cur = null, STEP = 20;
+    if (!M || !M.sw.length || !nav || !(nav.total > 0)) return out;
+    function close() { if (cur && cur.last - cur.a >= (minM || 250)) { var nm = '', top = 0; for (var k in cur.n) if (cur.n[k] > top) { top = cur.n[k]; nm = k; } out.push({ a: cur.a, b: cur.last, name: nm }); } cur = null; }
+    for (var a = 0; a <= nav.total; a += STEP) {
+      var p = navPoint(nav, a), h = a + 15 <= nav.total ? navBearing(nav, a, a + 15) : navBearing(nav, Math.max(0, a - 15), a);
+      var hit = motoAt(M, p[0], p[1], h, 12);
+      if (hit) { if (!cur) cur = { a: a, last: a, n: {} }; cur.last = a; if (hit.name) cur.n[hit.name] = (cur.n[hit.name] || 0) + 1; }
+      else if (cur && a - cur.last > 60) close();
+    }
+    close();
+    return out;
+  }
+  /* Sem rota (ou fora dela): só avisa com GPS bom (até 12 m), andando (20 km/h ou mais) e depois de 300 m seguidos em cima da pista,
+   * a até 8 m do eixo e no sentido dela; o mesmo aviso não repete por 10 minutos. Devolve null ou { text, level, name }. */
+  function motoTrack(M, pos, st, now) {
+    var ok = M && pos && pos.heading != null && pos.acc != null && pos.acc <= 12 && pos.speed >= 5.5;
+    var hit = ok ? motoAt(M, pos.lat, pos.lng, pos.heading, 8) : null;
+    if (!hit) { if (st.t && now - st.t > 6000) { st.m = 0; st.t = 0; st.p = null; } return null; }
+    if (st.p) st.m = (st.m || 0) + dist(st.p[0], st.p[1], pos.lat, pos.lng);
+    st.p = [pos.lat, pos.lng]; st.t = now;
+    if ((st.m || 0) < 300 || (st.said && now - st.said < 600000)) return null;
+    st.said = now;
+    return { text: 'Atenção: esta pista pode ser proibida para moto.', level: 2, name: hit.name };
+  }
+
   /* Conteúdo BOALI · Boali & co — chuva no caminho (previsão da Open-Meteo, de 15 em 15 minutos).
    * pts: [{ k: 'aqui' | 'frente' | 'caminho' | 'destino', inS: em quantos segundos a moto deve estar lá, t: [hora unix de cada faixa], mm: [chuva na faixa] }]
    * Chuva = RAIN_MM ou mais em 15 min; forte = RAIN_HARD. "aqui" olha a próxima hora; os outros pontos, a faixa da hora de passagem e a seguinte.
@@ -858,6 +924,6 @@
   }
   var BUMP_KINDS = { HUMP: 0, BUMP: 0, TABLE: 0, CUSHION: 0, UNSPECIFIED: 0 }, TOLL_KINDS = { PLAZA: 0, FREE_FLOW: 1 }; // sonorizador (RUMBLE_STRIP) fica de fora
 
-  var api = { parsePoints: parsePoints, BUMP_KINDS: BUMP_KINDS, TOLL_KINDS: TOLL_KINDS, rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  var api = { parseMoto: parseMoto, motoAt: motoAt, routeMoto: routeMoto, motoTrack: motoTrack, parsePoints: parsePoints, BUMP_KINDS: BUMP_KINDS, TOLL_KINDS: TOLL_KINDS, rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
