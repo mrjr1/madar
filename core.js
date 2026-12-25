@@ -814,6 +814,32 @@
     return out;
   }
 
-  var api = { routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  /* Conteúdo BOALI · Boali & co — chuva no caminho (previsão da Open-Meteo, de 15 em 15 minutos).
+   * pts: [{ k: 'aqui' | 'frente' | 'caminho' | 'destino', inS: em quantos segundos a moto deve estar lá, t: [hora unix de cada faixa], mm: [chuva na faixa] }]
+   * Chuva = RAIN_MM ou mais em 15 min; forte = RAIN_HARD. "aqui" olha a próxima hora; os outros pontos, a faixa da hora de passagem e a seguinte.
+   * Devolve null (sem chuva à vista) ou { key (para não repetir o mesmo aviso), text (falado e mostrado) }. */
+  var RAIN_MM = 0.2, RAIN_HARD = 2;
+  function rainPlan(pts, now) {
+    var here = null, ahead = null, n0 = now / 1000;
+    (pts || []).forEach(function (p) {
+      if (!p || !p.t || !p.mm) return;
+      for (var i = 0; i < p.t.length; i++) {
+        var a = p.t[i], b = a + 900, mm = p.mm[i]; if (b <= n0 || !(mm >= RAIN_MM)) continue;
+        if (p.k === 'aqui') {
+          if (a - n0 > 3600) break;
+          here = { min: Math.max(0, Math.round((a - n0) / 60)), hard: mm >= RAIN_HARD }; break;
+        }
+        var at = n0 + (p.inS || 0);
+        if (at >= a - 450 && at < b + 900) { if (!ahead || (p.inS || 0) < ahead.inS) ahead = { k: p.k, inS: p.inS || 0, hard: mm >= RAIN_HARD }; break; }
+      }
+    });
+    var ch = function (o) { return o.hard ? 'chuva forte' : 'chuva'; };
+    if (here && here.min <= 5) return { key: 'aqui-agora', text: 'Está chovendo por aqui' + (here.hard ? ', e forte.' : '.') };
+    if (here) { var m5 = Math.max(10, Math.round(here.min / 5) * 5); return { key: 'aqui-' + (m5 <= 20 ? 'ja' : 'logo'), text: 'Previsão de ' + ch(here) + ' por aqui em cerca de ' + m5 + ' minutos.' }; }
+    if (ahead) return { key: ahead.k, text: 'Previsão de ' + ch(ahead) + (ahead.k === 'destino' ? ' no destino na hora da chegada.' : ahead.k === 'caminho' ? ' no caminho.' : ' mais à frente.') };
+    return null;
+  }
+
+  var api = { rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

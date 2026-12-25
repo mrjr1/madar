@@ -466,6 +466,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Avisar trecho com possível radar móvel <input type="checkbox" id="oMovel" checked></label>
     <label class="row">Avisar câmeras de faixa de ônibus e parada sobre a faixa <input type="checkbox" id="oCam" checked></label>
     <label class="row">Usar limites estimados (vias sem placa) <input type="checkbox" id="oEst" checked></label>
+    <label class="row">Avisar previsão de chuva no caminho <input type="checkbox" id="oRain" checked></label>
     <label class="row">Tolerância acima do limite
       <select id="oTol"><option value="0">0 km/h</option><option value="3" selected>3 km/h</option><option value="5">5 km/h</option><option value="7">7 km/h</option></select></label>
     <label class="row">Primeiro aviso de radar
@@ -624,6 +625,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <p class="help">Dados: <a href="https://github.com/Murkiriel/pardal" target="_blank" rel="noopener">Pardal</a> (ANTT, DNIT, DER-SP, CET-SP, Inmetro, PRF e © colaboradores do OpenStreetMap), licença ODbL. Não é fonte oficial: a sinalização da via sempre prevalece. Dirija com atenção.</p>
     <div class="opts"><button class="btn alt" id="refresh" type="button">Atualizar base de radares</button></div>
     <p class="help" id="refreshInfo" role="status" aria-live="polite"></p>
+    <p class="help">Previsão de chuva: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), em faixas de 15 minutos. É tendência, não promessa: olhe o céu.</p>
     <p class="help">O app confere sozinho ao abrir. A base do Pardal sai uma vez por dia, de madrugada.</p>
   </div>
 </section>
@@ -647,7 +649,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -1012,6 +1014,37 @@ function tick(){
     $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : movState.on && $('oMovel').checked ? 'Trecho com possível radar móvel' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
   podUpdate(kmh, !!over, n);
+  rainCheck();
+}
+
+/* ---------- chuva no caminho (Conteúdo BOALI · Boali & co) ----------
+ * Previsão da Open-Meteo (grátis, sem chave), em faixas de 15 minutos: aqui, no meio do caminho e no destino na hora de chegar;
+ * sem rota, aqui e uns 8 km à frente. Confere ao traçar a rota e a cada 10 minutos com os avisos ligados. Core.rainPlan decide o que falar;
+ * o mesmo aviso não se repete antes de 40 minutos. No Brasil a previsão é de hora em hora, repartida em faixas: vale como tendência, não como relógio. */
+const RAIN_URL = 'https://api.open-meteo.com/v1/forecast';
+let rainAt = 0, rainBusy = false, rainKey = '', rainSaid = 0;
+async function rainCheck(force){
+  if (!$('oRain').checked || !fix || sim || rainBusy || (!force && Date.now()-rainAt < 600000)) return;
+  rainAt = Date.now(); rainBusy = true;
+  try{
+    const pts = [{ k:'aqui', lat:fix.lat, lng:fix.lng, inS:0 }];
+    if (nav && navDest && navInfo && navInfo.remain!=null){
+      const left = navInfo.left ? navInfo.left[0]*3600+navInfo.left[1]*60 : nav.time, done = nav.total-navInfo.remain;
+      if (navInfo.remain > 6000){ const m = Core.navPoint(nav, done+navInfo.remain/2); pts.push({ k:'caminho', lat:m[0], lng:m[1], inS:left/2 }); }
+      if (navInfo.remain > 1500) pts.push({ k:'destino', lat:navDest.lat, lng:navDest.lng, inS:left });
+    } else if (fix.moving && fix.heading!=null){ const a = Core.offset(fix.lat, fix.lng, fix.heading, 8000); pts.push({ k:'frente', lat:a[0], lng:a[1], inS:600 }); }
+    const n = Math.min(96, Math.ceil(Math.max(3600, pts[pts.length-1].inS+1800)/900)+1), f = v => v.toFixed(3);
+    const r = await fetch(RAIN_URL+'?latitude='+pts.map(p=>f(p.lat)).join(',')+'&longitude='+pts.map(p=>f(p.lng)).join(',')+'&minutely_15=precipitation&forecast_minutely_15='+n+'&timeformat=unixtime&timezone=UTC', { cache:'no-store' });
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json(), arr = Array.isArray(j) ? j : [j];
+    pts.forEach((p, i)=>{ const m = arr[i] && arr[i].minutely_15; if (m){ p.t = m.time; p.mm = m.precipitation; } });
+    const a = Core.rainPlan(pts, Date.now());
+    logAdd('E', 'chuva: '+(a ? a.key : 'nada')+' ('+pts.map(p=>p.k+' '+(p.mm ? Math.max.apply(null, p.mm).toFixed(1) : '?')).join(', ')+' mm)');
+    if (!a){ rainKey = ''; return; }
+    if (a.key===rainKey && Date.now()-rainSaid < 2400000) return; // já avisou isso há pouco
+    rainKey = a.key; rainSaid = Date.now(); say(a.text, 1); note(a.text, 12000);
+  }catch(e){ console.warn('chuva', e); rainAt = Date.now()-480000; } // sem internet: tenta de novo em 2 minutos
+  finally{ rainBusy = false; }
 }
 
 /* ---------- Tripper Pod ----------
@@ -1397,6 +1430,7 @@ async function calcRoute(re){
     altHide(); navUse(nv, 'rota calculada'); showBanner('');
     if (trip) trip.dest = dest.name;
     if (!re && all.length>1) altShow(all);
+    if (!re) setTimeout(()=>rainCheck(true), 4000); // depois de falar a rota, a previsão de chuva no caminho
     say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`+(all.length>1 && !re ? (all.length>2 ? ' Há mais '+(all.length-1)+' rotas na tela.' : ' Há mais uma rota na tela.') : ''), 1, 'nav');
     if (fix) tick();
   }catch(e){ if (navDest === dest) showBanner('Não consegui calcular a rota: '+(e.message||e)+'. Vou tentar de novo em alguns segundos.'); }
