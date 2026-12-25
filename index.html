@@ -636,6 +636,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <li>Pode bloquear a tela ou abrir outro app (Waze, Spotify): os avisos continuam e a barra de status fica azul enquanto o Seta a Seta usa o GPS.</li>
       <li>Para navegar, toque em <b>Para onde vamos?</b> no topo, digite o destino e toque num resultado. Toque na ☆ ao lado de um lugar para guardá-lo nos favoritos (Casa, Trabalho…); eles ficam em botões logo abaixo da busca.</li>
       <li>Para mandar um destino de outro app (WhatsApp, Google Maps, Mapas, Waze, Safari), toque em <b>Compartilhar</b> e escolha <b>Seta a Seta</b>: o app abre já traçando a rota. Outro jeito é <b>copiar</b> o endereço ou o link: ao abrir, o app oferece a rota, e na busca há o botão <b>Colar endereço copiado</b>.</li>
+      <li><b>Sem tocar na tela</b>: diga à Siri "Ir para casa com Seta a Seta", "Abasteci no Seta a Seta" ou "Marcar radar no Seta a Seta" (os atalhos também aparecem no app Atalhos, para você dar o nome que quiser). Segurar o ícone do app na tela de início mostra Ir para casa, Ir para o trabalho, Ligar avisos e Abasteci. "Casa" e "Trabalho" são os favoritos com esses nomes.</li>
       <li>O mapa mostra a rota em azul, os radares (o número é o limite) e as placas onde o limite da via muda. <b>Arraste o mapa</b> para olhar o caminho à frente e toque num radar para ver os detalhes. O mapa volta sozinho para a sua posição depois de alguns segundos (o tempo fica em Menu › Mapa e rotas) ou no botão <b>Recentralizar</b>. O botão de rota, à direita, mostra o caminho inteiro.</li>
       <li>A voz fala as manobras e, com o Tripper conectado, as setas aparecem no Pod.</li>
       <li>Com rota, o app <b>encerra sozinho</b> ao chegar ao destino: avisa a chegada, desliga o GPS e guarda a viagem em Menu › <b>Viagens</b> (dá para desligar isso em Menu › Mapa e rotas). Sem rota, toque em <b>Parar</b> ao chegar, para economizar bateria; cada trecho entre ligar os avisos e Parar também fica gravado.</li>
@@ -1691,7 +1692,20 @@ async function openShared(inp){
   } finally { sharedBusy = false; }
 }
 if (INBOX && ROUTE){
-  const takeInbox = async () => { try{ const r = await INBOX.take(); for (const it of r.items||[]) await openShared(it); }catch(e){} };
+  /* Comandos vindos dos Atalhos, da Siri e das ações rápidas do ícone (Conteúdo BOALI · Boali & co): chegam pela mesma fila, com o campo c.
+   * fav (name): rota para o favorito com esse nome; sem favorito, procura o texto. ligar, abasteci, radar (tipo), posto. */
+  const plain = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  const runCmd = async it => {
+    uiClose(); logAdd('E', 'atalho: '+it.c+(it.name ? ' '+it.name : ''));
+    if (it.c==='fav'){ const f = favs().find(x=>plain(x.name)===plain(it.name)) || favs().find(x=>plain(x.name).includes(plain(it.name)));
+      if (f) goTo(f); else if (/^(casa|trabalho)$/.test(plain(it.name))){ note('Guarde um favorito chamado "'+it.name+'": busque o endereço e toque na ☆ ao lado dele.', 12000); say('Ainda não há um favorito chamado '+it.name+'.', 1, 'test'); }
+      else await openShared({ text: it.name }); }
+    else if (it.c==='ligar'){ if (watchId==null && !sim){ startGps(); say(R ? 'Avisos de radar ligados. Boa viagem.' : 'Avisos ligados. A base de radares ainda está carregando.', 1, 'radar'); } }
+    else if (it.c==='abasteci') fuelDone();
+    else if (it.c==='radar') mineAdd(it.tipo==='movel');
+    else if (it.c==='posto') $('stopFab').click();
+  };
+  const takeInbox = async () => { try{ const r = await INBOX.take(); for (const it of r.items||[]){ if (it.c) await runCmd(it); else await openShared(it); } }catch(e){ console.warn('entrada', e); } };
   INBOX.addListener('open', takeInbox); takeInbox();
   let clipT = 0;
   const clipHide = () => { clearTimeout(clipT); $('clipBox').hidden = true; hitSync(); };

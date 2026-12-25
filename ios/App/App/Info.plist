@@ -73,6 +73,41 @@
 		<string>bluetooth-central</string>
 		<string>bluetooth-peripheral</string>
 	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fav:Casa</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ir para casa</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>house.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fav:Trabalho</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ir para o trabalho</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>briefcase.fill</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>ligar</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ligar avisos de radar</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>dot.radiowaves.left.and.right</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>abasteci</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Abasteci</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>fuelpump.fill</string>
+		</dict>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
