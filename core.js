@@ -798,6 +798,21 @@
     return out + '</gpx>\n';
   }
 
-  var api = { simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  /* Conteúdo BOALI · Boali & co — radares ao longo de uma rota (para comparar rotas antes de sair).
+   * Anda pela rota de 40 em 40 m e junta os radares a até 40 m dela, no sentido da rota. Semáforo só entra com redLight.
+   * Devolve os números dos radares, na ordem do caminho. */
+  function routeRadars(Rd, nav, redLight, maxM) {
+    var out = [], seen = {}, end = Math.min(nav.total, maxM || 300000);
+    for (var a = 0; a <= end; a += 40) {
+      var p = navPoint(nav, a), h = a + 15 <= nav.total ? navBearing(nav, a, a + 15) : navBearing(nav, Math.max(0, a - 15), a);
+      near(Rd, p[0], p[1], 40, function (i) {
+        if (seen[i] || (Rd.dir[i] >= 0 && angDiff(Rd.dir[i], h) > 60) || (Rd.kind[i] === 2 && !redLight)) return;
+        seen[i] = 1; out.push(i);
+      });
+    }
+    return out;
+  }
+
+  var api = { routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

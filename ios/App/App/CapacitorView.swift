@@ -448,34 +448,43 @@ public class RoutePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let avoidTolls = call.getBool("avoidTolls") ?? false
         let avoidHighways = call.getBool("avoidHighways") ?? false
+        let alternatives = call.getBool("alternatives") ?? false
         DispatchQueue.main.async {
             self.directions?.cancel()
             let req = MKDirections.Request()
             req.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: fLat, longitude: fLng)))
             req.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: tLat, longitude: tLng)))
             req.transportType = .automobile
-            req.requestsAlternateRoutes = false
+            req.requestsAlternateRoutes = alternatives // a página mostra as opções (até 3) para a pessoa escolher
             req.tollPreference = avoidTolls ? .avoid : .any
             req.highwayPreference = avoidHighways ? .avoid : .any
             let d = MKDirections(request: req)
             self.directions = d
             d.calculate { resp, err in
-                guard let r = resp?.routes.first else {
+                guard let all = resp?.routes, let r = all.first else {
                     call.reject(err?.localizedDescription ?? "Rota não encontrada"); return
                 }
-                var steps: [[String: Any]] = []
-                for st in r.steps {
-                    let n = st.polyline.pointCount
-                    var cs = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0), count: n)
-                    st.polyline.getCoordinates(&cs, range: NSRange(location: 0, length: n))
-                    var pts: [Double] = []
-                    pts.reserveCapacity(n * 2)
-                    for c in cs { pts.append(c.latitude); pts.append(c.longitude) }
-                    steps.append(["text": st.instructions, "dist": st.distance, "pts": pts])
-                }
-                call.resolve(["distance": r.distance, "time": r.expectedTravelTime, "name": r.name, "steps": steps])
+                // a primeira rota vai também nos campos de sempre; "routes" traz todas, a primeira incluída
+                var out = RoutePlugin.pack(r)
+                out["routes"] = all.prefix(3).map { RoutePlugin.pack($0) }
+                call.resolve(out)
             }
         }
+    }
+
+    /// Uma rota como a página espera: distância, tempo, nome e os passos com texto, distância e pontos.
+    private static func pack(_ r: MKRoute) -> [String: Any] {
+        var steps: [[String: Any]] = []
+        for st in r.steps {
+            let n = st.polyline.pointCount
+            var cs = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0), count: n)
+            st.polyline.getCoordinates(&cs, range: NSRange(location: 0, length: n))
+            var pts: [Double] = []
+            pts.reserveCapacity(n * 2)
+            for c in cs { pts.append(c.latitude); pts.append(c.longitude) }
+            steps.append(["text": st.instructions, "dist": st.distance, "pts": pts])
+        }
+        return ["distance": r.distance, "time": r.expectedTravelTime, "name": r.name, "steps": steps]
     }
 }
 

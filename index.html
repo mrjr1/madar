@@ -112,6 +112,14 @@ body.over .sign{animation:pulse 1s infinite alternate}
 .clip>span{flex:1}
 .clip .btn{min-height:40px;border-radius:12px;font-size:14px;padding:0 12px;white-space:nowrap}
 .clip[hidden]{display:none}
+.alts{display:grid;gap:6px;padding:10px;background:var(--card)}
+.alts[hidden]{display:none}
+.alts>div{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px;padding:0 4px}
+.alts>div button{width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:inherit;font-size:16px;cursor:pointer}
+.alts .alt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;min-height:52px;padding:6px 12px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.alts .alt i{grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:rgba(255,255,255,.14)}
+.alts .alt b{font-size:16px}.alts .alt small{font-size:13px;color:var(--muted)}
+.alts .alt[aria-checked=true]{background:var(--blue)}.alts .alt[aria-checked=true] small{color:inherit}
 #pasteBtn{margin-bottom:6px}
 #go{flex:1}
 .eta:not([hidden])+#go{flex:none;padding:0 28px}
@@ -338,6 +346,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <div class="banner ui" id="banner" hidden></div>
   <div class="banner ui clip" id="clipBox" data-edge="top" hidden><span id="clipTxt"></span><button class="btn" id="clipGo" type="button">Ir</button><button class="btn alt" id="clipNo" type="button">Agora não</button></div>
 
+  <div class="banner ui alts" id="altBox" data-edge="top" role="radiogroup" aria-label="Rotas para escolher" hidden></div>
+
   <div class="mid">
     <div class="fabs">
       <button class="rb ui" id="ovBtn" type="button" hidden aria-label="Ver a rota inteira"><svg class="ico"><use href="#i-route"/></svg></button>
@@ -473,6 +483,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="lhead">Rotas</div>
     <label class="row">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
     <label class="row">Ao abrir o app, oferecer rota para o endereço copiado <input type="checkbox" id="oClip" checked></label>
+    <label class="row">Mostrar outras rotas para escolher <input type="checkbox" id="oAlt" checked></label>
     <label class="row">Evitar pedágios <input type="checkbox" id="oToll"></label>
     <label class="row">Evitar rodovias <input type="checkbox" id="oHwy"></label>
   </div></div>
@@ -634,7 +645,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -849,10 +860,11 @@ function mineLoad(){ try{ const o = JSON.parse(localStorage.getItem(MINE)||'{}')
 function mineSave(o){ try{ localStorage.setItem(MINE, JSON.stringify(o)); }catch(e){} radarsRebuild(); renderMine(); }
 function radarsRebuild(){
   if (!R0) return;
-  const m = mineLoad();
+  const m = mineLoad(), was = []; if (R) alertState.forEach((o, i)=>was.push([R.lat[i], R.lng[i], o])); // os números dos radares mudam: leva os avisos já dados para os números novos
   R = Core.buildIndex(Core.mergeRadars(R0, m.add, m.mute));
   if (S) try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
-  alertState.clear(); delete secState.cur; delete secState.done; // os números dos radares mudaram
+  alertState.clear(); delete secState.cur; delete secState.done;
+  was.forEach(x=>Core.near(R, x[0], x[1], 1, i=>alertState.set(i, x[2])));
   if (nav) routeScan(nav);
   if (mapOn){ mapRad = null; mapRadars(opt(), true); }
 }
@@ -1220,7 +1232,7 @@ const lc = t => t.charAt(0).toLowerCase()+t.slice(1);
 const durTxt = sec => { const m = Math.round(sec/60); return m>=60 ? Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min' : m+' min'; };
 const durSay = sec => { const m = Math.max(1, Math.round(sec/60)), h = Math.floor(m/60), r = m%60; return h ? h+(h>1?' horas':' hora')+(r ? ' e '+r+' minutos' : '') : m+(m>1?' minutos':' minuto'); };
 const distSay = d => { if (d<1000) return Core.roundM(d); const k = Math.round(d/100)/10; return String(k).replace('.',' vírgula ')+(k===1 ? ' quilômetro' : ' quilômetros'); };
-function endNav(){ nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; $('etaBox').hidden = true; mapRoute(); }
+function endNav(){ altHide(); nav = null; navDest = null; navInfo = null; navSaid.clear(); offN = 0; $('navBox').hidden = true; $('etaBox').hidden = true; mapRoute(); }
 /* Mapa nativo (Apple Maps) em tela cheia, atrás da página: a página fica transparente e desenha os cartões por cima.
  * A página diz ao app onde estão os cartões (hitSync); fora deles, o toque vai para o mapa.
  * Arrastar o mapa solta a câmera (mapFollow = false); ela volta sozinha depois de alguns segundos ou no botão Recentralizar. */
@@ -1327,17 +1339,51 @@ if (MAPV){
   window.addEventListener('resize', ()=>setTimeout(hitSync, 300));
   if (window.ResizeObserver){ const ro = new ResizeObserver(()=>hitSync()); document.querySelectorAll('.ui').forEach(el=>ro.observe(el)); }
 }
+// passa a seguir esta rota (a calculada, ou outra escolhida no cartão de rotas)
+function navUse(nv, why){
+  nav = nv; nv.id = Date.now(); logAdd('E', why+': '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(navDest ? navDest.name : ''));
+  routeKeep(nv); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; mapRoute();
+}
+/* Cartão de rotas (Conteúdo BOALI · Boali & co): tempo, distância e radares de cada caminho que o Apple Maps ofereceu.
+ * Some sozinho em 30 s, ao andar 300 m ou num recálculo; tocar numa linha troca a rota na hora. */
+let alts = null, altT = 0;
+function altHide(){ clearTimeout(altT); alts = null; if (!$('altBox').hidden){ $('altBox').hidden = true; hitSync(); } }
+function altShow(list){
+  const box = $('altBox'), red = opt().redLight; box.innerHTML = ''; alts = list;
+  const head = document.createElement('div'); head.textContent = 'Rotas para '+(navDest ? navDest.name : 'o destino');
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Fechar'); x.addEventListener('click', altHide); head.append(x); box.append(head);
+  list.forEach((nv, k)=>{
+    if (nv.nrad==null) nv.nrad = R ? Core.routeRadars(R, nv, red).length : null;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'alt'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', nv===nav);
+    const n = document.createElement('i'); n.textContent = k+1; const t = document.createElement('b'); t.textContent = durTxt(nv.time)+' · '+fmtD(nv.total);
+    const sub = document.createElement('small'); sub.textContent = (nv.nrad==null ? '' : nv.nrad===0 ? 'Nenhum radar' : nv.nrad===1 ? '1 radar' : nv.nrad+' radares')+(nv.name ? (nv.nrad==null ? '' : ' · ')+'por '+nv.name : '');
+    b.append(n, t, sub);
+    b.addEventListener('click', ()=>{
+      if (!alts || nv===nav){ altHide(); return; }
+      navUse(nv, 'rota escolhida ('+(k+1)+')');
+      say('Rota '+(k+1)+'. '+distSay(nv.total)+', '+durSay(nv.time)+(nv.nrad ? ', '+nv.nrad+(nv.nrad>1 ? ' radares.' : ' radar.') : '.'), 1, 'nav');
+      box.querySelectorAll('.alt').forEach((e, j)=>e.setAttribute('aria-checked', j===k));
+      if (MAPV && mapOn){ MAPV.overview().catch(()=>{}); mapExplore('end'); } // mostra o caminho inteiro; o mapa volta sozinho
+      clearTimeout(altT); altT = setTimeout(altHide, 12000); if (fix) tick();
+    });
+    box.append(b);
+  });
+  box.hidden = false; hitSync(); clearTimeout(altT); altT = setTimeout(altHide, 30000);
+}
 function navWait(txt){ $('navBox').hidden = false; $('navArw').textContent = '…'; $('navDist').textContent = txt; $('navTxt').textContent = navDest ? navDest.name : ''; $('etaBox').hidden = true; }
 async function calcRoute(re){
   if (!ROUTE || !navDest || !fix || navBusy) return;
   navBusy = true; lastRoute = Date.now(); const dest = navDest;
   try{
-    const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked });
-    const nv = Core.navBuild(r); if (!nv) throw new Error('rota vazia');
+    const r = await ROUTE.route({ fromLat:fix.lat, fromLng:fix.lng, toLat:dest.lat, toLng:dest.lng, avoidTolls:$('oToll').checked, avoidHighways:$('oHwy').checked, alternatives: !re && $('oAlt').checked });
+    // na primeira vez, o Apple Maps pode devolver até 3 caminhos: o app já sai pelo primeiro e mostra os outros para trocar
+    const all = (r.routes && r.routes.length ? r.routes : [r]).map(x=>{ const n = Core.navBuild(x); if (n) n.name = x.name || ''; return n; }).filter(Boolean);
+    const nv = all[0]; if (!nv) throw new Error('rota vazia');
     if (navDest !== dest) return; // cancelada ou trocada enquanto calculava
-    nav = nv; nv.id = Date.now(); logAdd('E', 'rota calculada: '+Math.round(nv.total)+' m, '+nv.man.length+' manobras, destino '+(dest ? dest.name : '')); routeKeep(nv); routeScan(nv); navSt = {}; navSaid.clear(); offN = 0; showBanner(''); mapRoute();
+    altHide(); navUse(nv, 'rota calculada'); showBanner('');
     if (trip) trip.dest = dest.name;
-    say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`, 1, 'nav');
+    if (!re && all.length>1) altShow(all);
+    say(re ? 'Rota recalculada.' : `Rota para ${dest.name}. ${distSay(nv.total)}, ${durSay(nv.time)}.`+(all.length>1 && !re ? (all.length>2 ? ' Há mais '+(all.length-1)+' rotas na tela.' : ' Há mais uma rota na tela.') : ''), 1, 'nav');
     if (fix) tick();
   }catch(e){ if (navDest === dest) showBanner('Não consegui calcular a rota: '+(e.message||e)+'. Vou tentar de novo em alguns segundos.'); }
   finally{ navBusy = false; }
@@ -1350,6 +1396,7 @@ function navTick(){
     return { icon: Core.Tripper.REROUTE, dist:0, wait:true };
   }
   const p = Core.navProgress(nav, fix, navSt), m = nav.man[p.k], m2 = nav.man[p.k+1];
+  if (alts && nav.total-p.remain > 300) altHide(); // já saiu: as outras rotas não valem mais daqui
   // fora da rota por 4 leituras seguidas: recalcula
   if (p.off > Math.max(50, (fix.acc||0)*1.5) && fix.moving) offN++; else offN = 0;
   if (offN>=4 && !navBusy && Date.now()-lastRoute>12000){ say('Recalculando a rota.', 1, 'nav'); calcRoute(true); }
