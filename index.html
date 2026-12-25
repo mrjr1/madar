@@ -501,6 +501,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <select id="oTripFill"><option value="95" selected>Nos últimos 95 m (igual ao app oficial)</option><option value="200">Nos últimos 200 m</option><option value="300">Nos últimos 300 m</option><option value="500">Nos últimos 500 m</option><option value="0">Não preencher</option></select></label>
     <label class="row">Acima do limite, a seta do Tripper
       <select id="oTripOver"><option value="blink" selected>Pisca em vermelho</option><option value="yellow">Fica amarela</option><option value="off">Não muda</option></select></label>
+    <label class="row">Mostrar o próximo passo no canto quando a manobra seguinte vier em até
+      <select id="oTripNext"><option value="150">150 m</option><option value="250">250 m</option><option value="300" selected>300 m</option><option value="500">500 m</option><option value="1000">1 km</option><option value="0">Nunca</option></select></label>
     <label class="row">Mostrar radar no Tripper <input type="checkbox" id="oTripRad" checked></label>
     <label class="row">Distância do aviso de radar no Tripper
       <select id="oTripRadD"><option value="200">200 m</option><option value="300" selected>300 m</option><option value="500">500 m</option></select></label>
@@ -605,7 +607,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oAuto','oClip'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -973,7 +975,7 @@ if (TRIP){
   TRIP.addListener('log', e=>console.log('[Tripper]', e.line));
   document.addEventListener('visibilitychange', askPin);
   $('oTrip').addEventListener('change', ()=>{ podLast = null; if ($('oTrip').checked) TRIP.start(); else TRIP.stop(); podShow($('oTrip').checked ? podState : 'desligado'); });
-  ['oTripScr','oTripRad','oTripRadD','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
+  ['oTripScr','oTripRad','oTripRadD','oTripNext','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver'].forEach(id=>$(id).addEventListener('change', ()=>{ if (fix) tick(); else podSend(null); }));
   $('tripForget').addEventListener('click', ()=>{ if (confirm('Esquecer o Tripper? Na próxima conexão ele mostra um PIN novo.')){ podLast = null; TRIP.forget(); } });
   $('tripTest').addEventListener('click', ()=>{
     const code = parseInt($('tripIcon').value, 16);
@@ -1283,7 +1285,7 @@ function navTick(){
   $('etaBox').hidden = false; $('etaT').textContent = 'Chegada '+eta.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   $('etaS').textContent = `${navDest.name} · ${fmtD(p.remain)} · ${durTxt(Math.max(60, (eta-Date.now())/1000))}`;
   if (re) return { icon: Core.Tripper.REROUTE, dist:0, wait:true };
-  return { icon:m.icon, dist:p.distTo, next: m2 && m2.at-m.at<250 ? Core.navSmall(m2.icon) : null, eta:[eta.getHours(), eta.getMinutes()], remain:p.remain, left:[Math.min(99, Math.floor(leftS/3600)), Math.floor(leftS%3600/60)] };
+  return { icon:m.icon, dist:p.distTo, next: m2 && m2.at-m.at < +$('oTripNext').value ? Core.navSmall(m2.icon) : null, eta:[eta.getHours(), eta.getMinutes()], remain:p.remain, left:[Math.min(99, Math.floor(leftS/3600)), Math.floor(leftS%3600/60)] };
 }
 $('navEnd').addEventListener('click', ()=>{ endNav(); say('Rota encerrada.', 1, 'nav'); if (fix && (watchId!=null||sim)) tick(); });
 
@@ -1499,7 +1501,7 @@ function logStart(){
   tlog = []; tlogT0 = trip ? trip.id : Date.now(); tlogG = 0;
   const v = id => { const el = $(id); return el ? (el.type==='checkbox' ? (el.checked ? 'sim' : 'não') : el.value) : ''; };
   tlog.push('# Seta a Seta: registro da viagem', '# início: '+new Date(tlogT0).toISOString()+(navDest ? ' · destino: '+navDest.name : ''),
-    '# opções: Pod '+v('oTrip')+' ('+podState+'), tela '+v('oTripScr')+', radar no Pod '+v('oTripRad')+' a '+v('oTripRadD')+' m, ícone '+v('oTripIco')+', linha de baixo '+v('oTripBot')+', preencher '+v('oTripFill')+', som '+v('oSnd')+', aviso longe '+v('oFar')+', tolerância '+v('oTol'),
+    '# opções: Pod '+v('oTrip')+' ('+podState+'), tela '+v('oTripScr')+', radar no Pod '+v('oTripRad')+' a '+v('oTripRadD')+' m, próximo passo '+v('oTripNext')+' m, ícone '+v('oTripIco')+', linha de baixo '+v('oTripBot')+', preencher '+v('oTripFill')+', som '+v('oSnd')+', aviso longe '+v('oFar')+', tolerância '+v('oTol'),
     '# linhas: segundos;tipo;lat;lng;dados. G posição · P tela do Pod (hex) · F fala · R aviso de radar · T rota traçada · E evento (campos no código, bloco "registro da viagem")');
 }
 function logAdd(type, data){
