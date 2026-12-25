@@ -11,7 +11,9 @@ import build_trechos
 REL = 'https://github.com/Murkiriel/pardal/releases/latest/download/'
 FILES = {'r': ('radares.csv', 'radares-SP.csv'),
          'p': ('radar_portatil.csv', 'radar_portatil-SP.csv'),
-         'c': ('cameras_fiscalizacao.csv', 'cameras-SP.csv')}
+         'c': ('cameras_fiscalizacao.csv', 'cameras-SP.csv'),
+         'b': ('lombadas.csv', 'lombadas-SP.csv'),   # só para o mapa
+         't': ('pedagios.csv', 'pedagios-SP.csv')}
 
 def get(name):
     return urllib.request.urlopen(REL + name, timeout=180).read()

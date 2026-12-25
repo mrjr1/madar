@@ -718,11 +718,13 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         CAPPluginMethod(name: "setPosition", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setRadars", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setLimits", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setExtras", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "follow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "overview", returnType: CAPPluginReturnPromise)
     ]
     private var radars: [RadarPin] = []
     private var limits: [LimitPin] = []
+    private var extras: [ExtraPin] = []
     private var map: MKMapView?
     private let me = MKPointAnnotation()
     private var meAdded = false
@@ -975,7 +977,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
 
     /// Tocar num radar ou numa placa abre o balão com os detalhes e solta o mapa, para dar tempo de ler.
     public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
-        guard let a = view.annotation as? MKPointAnnotation, a is RadarPin || a is LimitPin else { return }
+        guard let a = view.annotation as? MKPointAnnotation, a is RadarPin || a is LimitPin || a is ExtraPin else { return }
         if meAdded {
             let d = CLLocation(latitude: a.coordinate.latitude, longitude: a.coordinate.longitude)
                 .distance(from: CLLocation(latitude: me.coordinate.latitude, longitude: me.coordinate.longitude))
@@ -1058,6 +1060,59 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         }
     }
 
+    /// points: [{ lat, lng, k ("b" lombada, "t" praça de pedágio, "f" pedágio sem cancela), name }] — lombadas e pedágios, só para olhar no mapa.
+    @objc func setExtras(_ call: CAPPluginCall) {
+        let list = call.getArray("points")?.compactMap { $0 as? [String: Any] } ?? []
+        DispatchQueue.main.async {
+            guard let m = self.map else { call.resolve(); return }
+            var old: [String: ExtraPin] = [:]
+            for p in self.extras { old[p.key] = p }
+            var seen = Set<String>(), keep: [ExtraPin] = [], add: [ExtraPin] = []
+            for r in list {
+                guard let la = (r["lat"] as? NSNumber)?.doubleValue, let lo = (r["lng"] as? NSNumber)?.doubleValue else { continue }
+                let k = r["k"] as? String ?? "b", name = r["name"] as? String ?? ""
+                let key = "\(la),\(lo),\(k)"
+                if seen.contains(key) { continue }
+                seen.insert(key)
+                if let p = old[key] { keep.append(p); continue }
+                let p = ExtraPin()
+                p.key = key
+                p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
+                p.k = k
+                p.title = k == "b" ? "Lombada" : (k == "f" ? "Pedágio sem cancela (paga depois)" : "Pedágio") + (name.isEmpty ? "" : " · \(name)")
+                add.append(p)
+            }
+            m.removeAnnotations(self.extras.filter { !seen.contains($0.key) })
+            m.addAnnotations(add)
+            self.extras = keep + add
+            call.resolve()
+        }
+    }
+
+    /// Lombada: disco cinza pequeno com um arco. Pedágio: disco verde com "R$" (aro laranja no pórtico sem cancela).
+    private static func extraImage(_ k: String) -> UIImage {
+        let bump = k == "b", s: CGFloat = bump ? 20 : 28
+        return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { _ in
+            let p = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: s - 4, height: s - 4))
+            (bump ? UIColor.systemGray : UIColor.systemGreen).setFill()
+            (k == "f" ? UIColor.systemOrange : UIColor.white).setStroke()
+            p.lineWidth = k == "f" ? 3 : 1.5
+            p.fill()
+            p.stroke()
+            if bump {
+                let arc = UIBezierPath(arcCenter: CGPoint(x: s / 2, y: s / 2 + 3), radius: 5, startAngle: .pi, endAngle: 0, clockwise: true)
+                UIColor.white.setStroke()
+                arc.lineWidth = 2
+                arc.stroke()
+            } else {
+                let t = "R$" as NSString
+                let at: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10, weight: .bold), .foregroundColor: UIColor.white]
+                let sz = t.size(withAttributes: at)
+                t.draw(at: CGPoint(x: (s - sz.width) / 2, y: (s - sz.height) / 2), withAttributes: at)
+            }
+        }
+    }
+
     /// Placa redonda pequena (fundo branco, aro vermelho) com o limite dentro.
     private static func signImage(_ lim: Int) -> UIImage {
         let s: CGFloat = 26
@@ -1113,6 +1168,15 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
             v.displayPriority = .defaultLow
             return v
         }
+        if let e = annotation as? ExtraPin {
+            let id = "extra-\(e.k)"
+            let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: e, reuseIdentifier: id)
+            v.annotation = e
+            v.image = MapPlugin.extraImage(e.k)
+            v.canShowCallout = true
+            v.displayPriority = e.k == "b" ? .defaultLow : .defaultHigh
+            return v
+        }
         guard annotation === me else { return nil }
         let id = "me"
         let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) ?? MKAnnotationView(annotation: annotation, reuseIdentifier: id)
@@ -1137,4 +1201,10 @@ class RadarPin: MKPointAnnotation {
 class LimitPin: MKPointAnnotation {
     var key = ""
     var lim = 0
+}
+
+/// Lombada ou pedágio no mapa (só para olhar; não gera aviso).
+class ExtraPin: MKPointAnnotation {
+    var key = ""
+    var k = "b"
 }

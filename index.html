@@ -522,6 +522,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <label class="row">Mostrar o mapa <input type="checkbox" id="oMap" checked></label>
     <label class="row">Depois de arrastar o mapa, voltar para mim
       <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
+    <label class="row">Mostrar lombadas no mapa <input type="checkbox" id="oBumps" checked></label>
+    <label class="row">Mostrar pedágios no mapa <input type="checkbox" id="oTolls" checked></label>
     <div class="lhead">Rotas</div>
     <label class="row">Encerrar sozinho ao chegar ao destino <input type="checkbox" id="oAuto" checked></label>
     <label class="row">Ao abrir o app, oferecer rota para o endereço copiado <input type="checkbox" id="oClip" checked></label>
@@ -653,6 +655,8 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div><i class="lg" style="background:#AF52DE">50</i><p><b>Radar de semáforo</b>Avanço de sinal e, quando tem número, velocidade. Só aparece com "Avisar radar de semáforo" ligado em Voz e avisos.</p></div>
     <div><i class="lg" style="background:#FF3B30">!</i><p><b>Radar sem limite informado</b>A base não traz o limite deste radar.</p></div>
     <div><i class="lg" style="background:#30B0C7">50</i><p><b>Radar marcado por você</b>Azul-claro: fixo. Marrom: ponto de radar móvel. Lista em Menu › Meus radares.</p></div>
+    <div><i class="lg" style="background:#8E8E93;font-size:18px">⌒</i><p><b>Lombada</b>Cinza, pequena. Aparecem só as que estão perto de você (liga e desliga em Menu › Mapa e rotas).</p></div>
+    <div><i class="lg" style="background:#34C759;font-size:12px">R$</i><p><b>Pedágio</b>Verde: praça de pedágio. Verde com aro laranja: pórtico sem cancela (free flow), que se paga depois.</p></div>
     <div><i class="lg sg">50</i><p><b>Troca de limite</b>Placa branca com aro vermelho: ponto da rota em que o limite da via passa a ser esse.</p></div>
     <div><i class="lg ln" style="background:#0A84FF"></i><p><b>Rota</b>Linha azul grossa até o destino.</p></div>
     <div><i class="lg ln" style="background:linear-gradient(90deg,#F5A623 50%,#D7261E 50%)"></i><p><b>Trânsito</b>Trechos amarelos (lento) e vermelhos (parado) nas ruas vêm do Apple Maps.</p></div>
@@ -680,6 +684,7 @@ const RAW = 'https://raw.githubusercontent.com/murkiriel/pardal/HEAD/';
 const FILES = { radars: 'estados/SP/radares.csv' };
 // Base diária: cópia da release mais nova do Pardal, publicada todo dia na branch "dados" deste repositório
 const BASE = 'https://raw.githubusercontent.com/mrjr1/madar/dados/';
+let BUMPS = null, TOLLS = null; // lombadas e pedágios do Pardal, só para o mapa
 let PZ = null, CAMS = null; // extras do Pardal: trechos de radar portátil e câmeras de outras infrações
 const secState = {}, movState = {}, camState = new Map();
 const $ = id => document.getElementById(id);
@@ -690,7 +695,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -815,6 +820,9 @@ async function loadExtras(cache, meta, src, force){
   };
   PZ = await one('p', Core.parsePortable) || PZ;
   CAMS = await one('c', Core.parseCams) || CAMS;
+  if ($('oTolls').checked || TOLLS) TOLLS = await one('t', t=>Core.parsePoints(t, Core.TOLL_KINDS)) || TOLLS;
+  if ($('oBumps').checked || BUMPS) BUMPS = await one('b', t=>Core.parsePoints(t, Core.BUMP_KINDS)) || BUMPS; // 1 MB: só baixa com a opção ligada
+  if (mapOn && R){ mapRad = null; mapRadars(opt(), true); }
   try{ localStorage.setItem('radar-sp-meta', JSON.stringify(meta)); }catch(e){}
 }
 // De onde vem a base: 1º a cópia diária (branch "dados"); se ela falhar, os arquivos soltos do Pardal + trechos do site
@@ -823,12 +831,14 @@ async function dataSource(DATA){
   try{
     const b = await j(BASE+'base-SP.json'), f = k => b.files[k] && { url: BASE+b.files[k].file, sha: b.files[k].sha256, bytes: b.files[k].bytes };
     if (!b.files.r || !b.files.s) throw new Error('índice incompleto');
-    return { built: b.built_at, r: f('r'), s: f('s'), p: f('p'), c: f('c') };
+    // lombadas e pedágios: da base diária quando ela os traz; senão, direto do Pardal (conferidos pela data da base)
+    const raw = (file, bytes) => ({ url: RAW+'estados/SP/'+file, sha: 'pardal-'+b.built_at, bytes });
+    return { built: b.built_at, r: f('r'), s: f('s'), p: f('p'), c: f('c'), b: f('b') || raw('lombadas.csv', 980000), t: f('t') || raw('pedagios.csv', 12000) };
   }catch(e){ console.warn('base diária indisponível, usando o Pardal direto', e); }
   const [cat, seg] = await Promise.all([ j(RAW+'catalogo.json'), j(DATA+'trechos-SP.json') ]);
   const sp = cat.ufs.SP, f = e => sp[e] && sp[e].file && { url: RAW+sp[e].file, sha: sp[e].sha256, bytes: sp[e].bytes };
   return { built: sp.built_at, r: { url: RAW+FILES.radars, sha: sp.cameras.sha256, bytes: sp.cameras.bytes },
-    s: { url: DATA+'trechos-SP.bin.gz', sha: seg.sha256, bytes: seg.gz_bytes }, p: f('portable_radar'), c: f('enforcement_cameras') };
+    s: { url: DATA+'trechos-SP.bin.gz', sha: seg.sha256, bytes: seg.gz_bytes }, p: f('portable_radar'), c: f('enforcement_cameras'), b: f('bumps'), t: f('tolls') };
 }
 const fmtBase = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('pt-BR') : ''; };
 // manual = toque em "Atualizar base": devolve o que aconteceu, para o botão mostrar
@@ -1382,6 +1392,11 @@ function mapRadars(o, force){
   around(c, 2500, 120);
   if (viewC) around(viewC, viewC.r, 150);
   MAPV.setRadars({ radars: list }).catch(()=>{});
+  // lombadas (só as de perto: são muitas) e pedágios (os da região e os da rota)
+  const ex = [], spot = (set, p, rad, cap, k) => { const a = []; Core.near(set, p.lat, p.lng, rad, (i, d)=>a.push([d, i])); a.sort((x,y)=>x[0]-y[0]); a.slice(0, cap).forEach(x=>ex.push({ lat:set.lat[x[1]], lng:set.lng[x[1]], k: k==='t' && set.kind[x[1]]===1 ? 'f' : k, name:set.name[x[1]] || '' })); };
+  if (BUMPS && $('oBumps').checked){ spot(BUMPS, c, 1500, 80, 'b'); if (viewC && viewC.r<=2500) spot(BUMPS, viewC, viewC.r, 80, 'b'); }
+  if (TOLLS && $('oTolls').checked){ spot(TOLLS, c, 40000, 40, 't'); if (viewC) spot(TOLLS, viewC, Math.max(viewC.r, 15000), 40, 't'); }
+  MAPV.setExtras({ points: ex }).catch(()=>{});
 }
 /* Percorre a rota (um ponto a cada 40 m) e guarda os radares do caminho, no sentido da rota, e os pontos em que o limite da via muda.
  * Em pedaços, para não travar a tela em rota longa. */
@@ -1422,6 +1437,7 @@ if (MAPV){
     if (R) mapRadars(opt());
   });
   $('oMap').addEventListener('change', mapSync);
+  ['oBumps','oTolls'].forEach(id=>$(id).addEventListener('change', ()=>{ if ($(id).checked && !(id==='oBumps' ? BUMPS : TOLLS)) loadData(false); else if (R){ mapRad = null; mapRadars(opt(), true); } }));
   $('recBtn').addEventListener('click', mapRecenter); $('recFab').addEventListener('click', mapRecenter);
   $('ovBtn').addEventListener('click', ()=>{ if (!nav) return; MAPV.overview().catch(()=>{}); mapExplore('end'); });
   setInterval(()=>{ if (!mapOn) return; if (!mapFollow && recAt){ if (Date.now() >= recAt) mapRecenter(); else followUi(); } else hitSync(); }, 500);

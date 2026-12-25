@@ -840,6 +840,24 @@
     return null;
   }
 
-  var api = { rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  /* Conteúdo BOALI · Boali & co — pontos simples do Pardal para o mapa: lombadas.csv (lat,lng,kind) e pedagios.csv (lat,lng,kind,name,source).
+   * kinds: nome do tipo -> número; tipo fora da lista é ignorado. Devolve um conjunto indexado (lat, lng, kind e, se houver, name). */
+  function parsePoints(text, kinds) {
+    var h = splitHeader(text), ix = h.ix, lines = h.body.split('\n'), lat = [], lng = [], kind = [], name = [];
+    for (var i = 0; i < lines.length; i++) {
+      var f = lines[i].trim().split(','); if (f.length < 3) continue;
+      var k = kinds[f[ix.kind]], la = +f[ix.lat], lo = +f[ix.lng]; if (k === undefined || !la || !lo) continue;
+      lat.push(la); lng.push(lo); kind.push(k); name.push(ix.name !== undefined ? f[ix.name] || '' : '');
+    }
+    var n = lat.length, idx = [], j;
+    for (j = 0; j < n; j++) idx.push(j);
+    idx.sort(function (x, y) { return key(lat[x], lng[x]) - key(lat[y], lng[y]); });
+    var set = { keys: new Float64Array(n), lat: new Float64Array(n), lng: new Float64Array(n), kind: new Uint8Array(n), name: [] };
+    for (j = 0; j < n; j++) { var q = idx[j]; set.keys[j] = key(lat[q], lng[q]); set.lat[j] = lat[q]; set.lng[j] = lng[q]; set.kind[j] = kind[q]; set.name[j] = name[q]; }
+    return buildIndex(set);
+  }
+  var BUMP_KINDS = { HUMP: 0, BUMP: 0, TABLE: 0, CUSHION: 0, UNSPECIFIED: 0 }, TOLL_KINDS = { PLAZA: 0, FREE_FLOW: 1 }; // sonorizador (RUMBLE_STRIP) fica de fora
+
+  var api = { parsePoints: parsePoints, BUMP_KINDS: BUMP_KINDS, TOLL_KINDS: TOLL_KINDS, rainPlan: rainPlan, routeRadars: routeRadars,  simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
