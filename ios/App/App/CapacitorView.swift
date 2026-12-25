@@ -948,7 +948,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
         return MKOverlayRenderer(overlay: overlay)
     }
 
-    /// radars: [{ lat, lng, kind (0 fixo, 1 trecho, 2 semáforo), lim }] — a lista completa dos radares a mostrar.
+    /// radars: [{ lat, lng, kind (0 fixo, 1 trecho, 2 semáforo, 3 fixo marcado pela pessoa, 4 móvel marcado pela pessoa), lim }] — a lista completa dos radares a mostrar.
     /// Só tira os que saíram e põe os novos: quem continua fica como está, para o balão aberto num radar não sumir a cada atualização.
     @objc func setRadars(_ call: CAPPluginCall) {
         let list = call.getArray("radars")?.compactMap { $0 as? [String: Any] } ?? []
@@ -969,7 +969,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
                 p.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
                 p.kind = kind
                 p.lim = lim
-                p.title = (kind == 1 ? "Radar de trecho" : kind == 2 ? "Radar de semáforo" : "Radar") + (lim > 0 ? " · \(lim) km/h" : " · limite não informado")
+                p.title = (kind == 1 ? "Radar de trecho" : kind == 2 ? "Radar de semáforo" : kind == 3 ? "Radar marcado por você" : kind == 4 ? "Radar móvel marcado por você" : "Radar") + (lim > 0 ? " · \(lim) km/h" : " · limite não informado")
                 add.append(p)
             }
             m.removeAnnotations(self.radars.filter { !seen.contains($0.key) })
@@ -1029,7 +1029,7 @@ public class MapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIGestur
     /// É uma imagem simples, como a placa de limite: não muda de tamanho ao tocar e abre o mesmo balão.
     private static func radarImage(_ kind: Int, _ lim: Int) -> UIImage {
         let s: CGFloat = 32
-        let color = kind == 1 ? UIColor.systemOrange : kind == 2 ? UIColor.systemPurple : UIColor.systemRed
+        let color = kind == 1 ? UIColor.systemOrange : kind == 2 ? UIColor.systemPurple : kind == 3 ? UIColor.systemTeal : kind == 4 ? UIColor.systemBrown : UIColor.systemRed
         return UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { _ in
             let p = UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: s - 4, height: s - 4))
             color.setFill()

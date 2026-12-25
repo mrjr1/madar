@@ -66,6 +66,9 @@ body:not(.explore) .recp,body.explore #recFab{display:none}
 .sndfab[data-m=all]{color:#3DDC84}.sndfab[data-m=nav],.sndfab[data-m=radar]{color:var(--amber)}.sndfab[data-m=off]{color:var(--muted)}
 .sndmenu{position:absolute;right:58px;bottom:0;width:max-content;display:grid;gap:4px;padding:6px;border-radius:18px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .sndmenu[hidden]{display:none}
+.markmenu{bottom:58px}
+.markmenu small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.markmenu button:disabled{opacity:.45}
 .sndmenu button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 16px 0 10px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;font-weight:600;font-size:16px;text-align:left;cursor:pointer}
 .sndmenu button .ico{width:30px;height:30px}
 .sndmenu button[aria-checked=true]{background:rgba(255,255,255,.14);color:#3DDC84}
@@ -315,6 +318,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <symbol id="i-snd-off" viewBox="0 0 36 36"><path d="M5 14v8h5l7 6V8l-7 6H5zM6 31L31 5"/></symbol>
   <symbol id="i-link-on" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><path d="M8.5 20.5v-2.5a2 2 0 0 1 2-2h3.5M12.5 14l2 2-2 2" stroke-width="1.6"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M19 18h6"/></symbol>
   <symbol id="i-link-off" viewBox="0 0 36 36"><circle cx="11" cy="18" r="8"/><rect x="25" y="9" width="8" height="18" rx="2.2"/><path d="M6 31L31 5"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-10.2A6 6 0 0 1 12 5a6 6 0 0 1 6 5.8C18 15.4 12 21 12 21z"/><path d="M12 8.5v5M9.5 11h5"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></symbol>
 </defs></svg>
 
@@ -339,6 +343,12 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <button class="rb ui" id="ovBtn" type="button" hidden aria-label="Ver a rota inteira"><svg class="ico"><use href="#i-route"/></svg></button>
       <button class="rb ui" id="recFab" type="button" aria-label="Centralizar o mapa em mim"><svg class="ico"><use href="#i-locate"/></svg></button>
       <button class="rb ui onlyNative podfab off" id="podFab" type="button" aria-label="Tripper Pod: sem conexão"><svg class="ico"><use href="#i-link-off"/></svg></button>
+      <button class="rb ui" id="markFab" type="button" aria-haspopup="true" aria-label="Marcar radar neste ponto"><svg class="ico"><use href="#i-mark"/></svg></button>
+      <div class="sndmenu markmenu ui" id="markMenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-k="fixo"><span>Radar fixo aqui<small>Avisa sempre que você passar neste sentido</small></span></button>
+        <button type="button" role="menuitem" data-k="movel"><span>Radar móvel aqui<small>Avisa como possível radar móvel</small></span></button>
+        <button type="button" role="menuitem" data-k="mudo" id="markMute"><span>Radar errado: silenciar<small id="markMuteTxt">O último radar avisado</small></span></button>
+      </div>
       <button class="rb ui sndfab" id="sndFab" type="button" data-m="all" aria-haspopup="true" aria-label="Avisos sonoros: todos"><svg class="ico"><use href="#i-snd-all"/></svg></button>
       <div class="sndmenu ui" id="sndMenu" role="menu" hidden>
         <button type="button" role="menuitemradio" data-m="all"><svg class="ico"><use href="#i-snd-all"/></svg>Todos os avisos</button>
@@ -379,6 +389,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <nav class="dlist">
     <button class="mi" type="button" data-page="pgTrips"><i><svg class="ico"><use href="#i-clock"/></svg></i><div><b>Viagens</b><small>Histórico, GPX e CSV</small></div><em>›</em></button>
     <button class="mi" type="button" data-page="pgVoice"><i><svg class="ico"><use href="#i-voice"/></svg></i><div><b>Voz e avisos</b><small>Voz, tolerância, distância do aviso</small></div><em>›</em></button>
+    <button class="mi" type="button" data-page="pgMine"><i><svg class="ico"><use href="#i-mark"/></svg></i><div><b>Meus radares</b><small>Marcados por você e silenciados</small></div><em>›</em></button>
     <button class="mi onlyNative" type="button" data-page="pgMap"><i><svg class="ico"><use href="#i-map"/></svg></i><div><b>Mapa e rotas</b><small>Volta automática, pedágios, rodovias</small></div><em>›</em></button>
     <button class="mi onlyNative" type="button" data-page="pgTripper"><i><svg class="ico"><use href="#i-pod"/></svg></i><div><b>Tripper Pod</b><small>Tela, radar no Pod, pareamento</small></div><span class="pill" id="tripPill" hidden>Ligado</span><em>›</em></button>
     <button class="mi" type="button" data-page="pgLook"><i><svg class="ico"><use href="#i-look"/></svg></i><div><b>Aparência</b><small>Tema e fundo</small></div><em>›</em></button>
@@ -411,6 +422,20 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <p class="help" id="tripSum" style="margin:0 0 8px"></p>
     <div id="tripList"></div>
     <div class="two"><button class="btn alt" id="tripCsv" type="button">Exportar resumo (CSV)</button><button class="btn alt" id="tripClear" type="button">Apagar tudo</button></div>
+  </div>
+</section>
+
+<!-- Conteúdo BOALI · Boali & co — radares marcados pela pessoa e radares da base silenciados -->
+<section class="page" id="pgMine">
+  <header><button class="rb" type="button" data-back aria-label="Voltar"><svg class="ico"><use href="#i-back"/></svg></button><h2>Meus radares</h2></header>
+  <div class="pbody">
+    <p class="help" style="margin:0 0 8px">Marque um radar que a base ainda não tem, ou um ponto onde costuma haver radar móvel, e silencie um radar que avisa errado. Vale o lugar em que você está na hora do toque; no mapa, use o botão de marcador, à direita.</p>
+    <div class="two"><button class="btn alt" id="mineFix" type="button">Radar fixo aqui</button><button class="btn alt" id="mineMov" type="button">Radar móvel aqui</button></div>
+    <button class="btn alt" id="mineMute" type="button">Silenciar o último radar avisado</button>
+    <div class="lhead">Marcados por você</div>
+    <div class="list" id="mineList"></div>
+    <div class="lhead">Silenciados</div>
+    <div class="list" id="muteList"></div>
   </div>
 </section>
 
@@ -572,6 +597,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div><i class="lg" style="background:#FF9500">70</i><p><b>Radar de trecho</b>Mede a velocidade média entre dois pontos.</p></div>
     <div><i class="lg" style="background:#AF52DE">50</i><p><b>Radar de semáforo</b>Avanço de sinal e, quando tem número, velocidade. Só aparece com "Avisar radar de semáforo" ligado em Voz e avisos.</p></div>
     <div><i class="lg" style="background:#FF3B30">!</i><p><b>Radar sem limite informado</b>A base não traz o limite deste radar.</p></div>
+    <div><i class="lg" style="background:#30B0C7">50</i><p><b>Radar marcado por você</b>Azul-claro: fixo. Marrom: ponto de radar móvel. Lista em Menu › Meus radares.</p></div>
     <div><i class="lg sg">50</i><p><b>Troca de limite</b>Placa branca com aro vermelho: ponto da rota em que o limite da via passa a ser esse.</p></div>
     <div><i class="lg ln" style="background:#0A84FF"></i><p><b>Rota</b>Linha azul grossa até o destino.</p></div>
     <div><i class="lg ln" style="background:linear-gradient(90deg,#F5A623 50%,#D7261E 50%)"></i><p><b>Trânsito</b>Trechos amarelos (lento) e vermelhos (parado) nas ruas vêm do Apple Maps.</p></div>
@@ -601,6 +627,7 @@ const BASE = 'https://raw.githubusercontent.com/mrjr1/madar/dados/';
 let PZ = null, CAMS = null; // extras do Pardal: trechos de radar portátil e câmeras de outras infrações
 const secState = {}, movState = {}, camState = new Map();
 const $ = id => document.getElementById(id);
+let R0 = null, lastAl = null; // R0: radares da base, como vieram; R = R0 + os marcados pela pessoa - os silenciados
 let R = null, S = null, watchId = null, wake = null, sim = null;
 let fix = null, lastFix = null, heading = null, curLim = null, limHold = null, limTravel = 0;
 let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
@@ -792,9 +819,8 @@ async function loadData(force, manual){
   setBar(1); info(res.changed && before ? 'Nova base baixada. Preparando…' : 'Preparando…');
   const radars = await rBlob.text(), seg = await sBlob.arrayBuffer();
   const done = d => {
-    R = Core.buildIndex(d.R); S = Core.indexSegments(d.S); setBar(null);
-    try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
-    if (mapOn){ mapRad = null; mapRadars(opt(), true); }
+    R0 = d.R; S = Core.indexSegments(d.S); setBar(null);
+    radarsRebuild();
     showBase(meta); ready(res);
   };
   let ready; const whenReady = new Promise(r => ready = r);
@@ -814,6 +840,66 @@ async function loadData(force, manual){
   w.onerror = () => { clearTimeout(timer); fall(); };
   w.postMessage({ radars, seg: seg.slice(0) });
   return whenReady;
+}
+/* ---------- meus radares (Conteúdo BOALI · Boali & co) ----------
+ * Pontos marcados pela pessoa (radar fixo ou ponto de radar móvel) e radares da base silenciados por avisarem errado.
+ * Ficam no aparelho (localStorage) e entram na lista de radares a cada mudança: Core.mergeRadars(base, marcados, silenciados). */
+const MINE = 'seta-meus-radares';
+function mineLoad(){ try{ const o = JSON.parse(localStorage.getItem(MINE)||'{}'); return { add: Array.isArray(o.add) ? o.add : [], mute: Array.isArray(o.mute) ? o.mute : [] }; }catch(e){ return { add:[], mute:[] }; } }
+function mineSave(o){ try{ localStorage.setItem(MINE, JSON.stringify(o)); }catch(e){} radarsRebuild(); renderMine(); }
+function radarsRebuild(){
+  if (!R0) return;
+  const m = mineLoad();
+  R = Core.buildIndex(Core.mergeRadars(R0, m.add, m.mute));
+  if (S) try{ Core.fillRadarLimits(R, S); }catch(e){ console.warn('limites herdados', e); } // radar sem limite herda o da via
+  alertState.clear(); delete secState.cur; delete secState.done; // os números dos radares mudaram
+  if (nav) routeScan(nav);
+  if (mapOn){ mapRad = null; mapRadars(opt(), true); }
+}
+function note(t, ms){ showBanner(t); hitSync(); setTimeout(()=>{ if ($('banner').textContent===t){ showBanner(''); hitSync(); } }, ms||6000); }
+function mineAdd(movel){
+  if (!fix || (watchId==null && !sim)){ note('Ligue os avisos de radar primeiro: o ponto marcado é o lugar em que você está.'); return; }
+  const o = mineLoad(), dir = fix.moving && fix.heading!=null ? Math.round(fix.heading) : -1;
+  if (o.add.some(p=>Core.dist(p.lat, p.lng, fix.lat, fix.lng) < 30)){ note('Já há um radar seu marcado neste ponto.'); return; }
+  o.add.push({ lat:+fix.lat.toFixed(6), lng:+fix.lng.toFixed(6), dir, lim: movel || !curLim ? 0 : curLim.lim, movel: !!movel, t: Date.now() });
+  if (o.add.length>500) o.add.shift();
+  logAdd('E', 'radar marcado: '+(movel ? 'móvel' : 'fixo')+', rumo '+dir);
+  mineSave(o);
+  if (R) Core.near(R, fix.lat, fix.lng, 8, i=>{ if (R.mine[i]) alertState.set(i, { st:2, miss:0 }); }); // não avisa agora o radar que acabou de ser marcado
+  say(movel ? 'Ponto de radar móvel marcado.' : 'Radar marcado.', 1, 'radar'); note((movel ? 'Ponto de radar móvel marcado' : 'Radar marcado')+(dir<0 ? ', valendo nos dois sentidos (você estava parado).' : ', valendo neste sentido.'));
+}
+// radar a silenciar: o último avisado (até 3 minutos atrás); sem aviso recente, o radar mais perto, até 150 m
+function muteTarget(){
+  if (lastAl && Date.now()-lastAl.t < 180000) return lastAl;
+  if (!R || !fix) return null;
+  let best = null; Core.near(R, fix.lat, fix.lng, 150, (i, d)=>{ if (!best || d<best.d) best = { lat:R.lat[i], lng:R.lng[i], lim:R.lim[i], mine:R.mine[i], d }; });
+  return best;
+}
+function mineMute(){
+  const r = muteTarget(); if (!r){ note('Nenhum radar avisado agora há pouco, nem a menos de 150 m daqui.'); return; }
+  const o = mineLoad();
+  if (r.mine){ o.add = o.add.filter(p=>Core.dist(p.lat, p.lng, r.lat, r.lng) > 5); } // era um radar seu: apaga
+  else { o.mute.push({ lat:+r.lat.toFixed(6), lng:+r.lng.toFixed(6), lim:r.lim||0, t: Date.now() }); if (o.mute.length>500) o.mute.shift(); }
+  logAdd('E', 'radar silenciado: '+r.lat.toFixed(5)+','+r.lng.toFixed(5)); lastAl = null;
+  mineSave(o);
+  say(r.mine ? 'Radar apagado.' : 'Radar silenciado.', 1, 'radar'); note(r.mine ? 'Radar seu apagado.' : 'Radar silenciado. Para voltar atrás: Menu › Meus radares.');
+}
+function renderMine(){
+  const o = mineLoad(), when = t => t ? new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '';
+  const fill = (box, arr, label, sub, drop, empty) => {
+    box.innerHTML = '';
+    if (!arr.length){ const p = document.createElement('small'); p.textContent = empty; box.append(p); return; }
+    arr.slice().reverse().forEach(p=>{
+      const row = document.createElement('div'); row.className = 'irow';
+      const b = document.createElement('div'); b.className = 'item'; const n = document.createElement('b'); n.textContent = label(p); const a = document.createElement('small'); a.textContent = sub(p); b.append(n, a);
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'star'; x.textContent = '✕'; x.setAttribute('aria-label', drop);
+      x.addEventListener('click', ()=>{ const q = mineLoad(), k = p.movel===undefined ? 'mute' : 'add'; q[k] = q[k].filter(z=>!(z.lat===p.lat && z.lng===p.lng && z.t===p.t)); mineSave(q); });
+      row.append(b, x); box.append(row);
+    });
+  };
+  const far = p => { const c = fix || null; if (!c) return ''; const d = Core.dist(c.lat, c.lng, p.lat, p.lng); return ' · a '+(d>=1000 ? (d/1000).toFixed(1).replace('.',',')+' km' : Math.round(d/10)*10+' m')+' daqui'; };
+  fill($('mineList'), o.add, p=>(p.movel ? 'Radar móvel' : 'Radar fixo')+(p.lim ? ' · '+p.lim+' km/h' : ''), p=>'Marcado em '+when(p.t)+(p.dir<0 ? ' · nos dois sentidos' : '')+far(p), 'Apagar este radar', 'Nenhum radar marcado ainda.');
+  fill($('muteList'), o.mute, p=>'Radar da base'+(p.lim ? ' · '+p.lim+' km/h' : ''), p=>'Silenciado em '+when(p.t)+far(p), 'Voltar a avisar este radar', 'Nenhum radar silenciado.');
 }
 function showBase(meta){
   if (!R) return;
@@ -893,7 +979,7 @@ function tick(){
   // extras: trecho com possível radar móvel (aviso leve) e câmeras de outras infrações
   if (PZ && $('oMovel').checked){ const a = Core.portableAlert(PZ, fix, movState, Date.now()); if (a) say(a.text, a.level, 'radar'); }
   if (CAMS && $('oCam').checked) Core.camAlerts(CAMS, fix, camState).forEach(a=>say(a.text, a.level, 'radar'));
-  Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ logRadar(a); say(a.text, a.level, 'radar'); if (a.level===1 && trip && !sim) trip.radars++; });
+  Core.alertsFor(ahead, fix, alertState, o).forEach(a=>{ logRadar(a); if (a.r) lastAl = { lat:R.lat[a.r.i], lng:R.lng[a.r.i], lim:R.lim[a.r.i], mine:R.mine ? R.mine[a.r.i] : 0, t:Date.now() }; say(a.text, a.level, 'radar'); if (a.level===1 && trip && !sim) trip.radars++; });
   logFix();
   const n = ahead[0], box = $('next');
   if (sec.info){ // dentro de um trecho de velocidade média: mostra a média até aqui
@@ -903,7 +989,7 @@ function tick(){
     $('nDist').innerHTML = ''; $('nDist').append(String(Math.round(left/10)*10)); const s=document.createElement('small'); s.textContent='metros'; $('nDist').append(s);
     box.className = 'next' + (sec.info.lim && av>sec.info.lim+o.tol ? ' hot':'');
   } else if (n){
-    const nm = n.kind===2 ? 'Radar de semáforo' : n.kind===1 && n.len>=Core.SECTION_MIN ? 'Velocidade média' : 'Radar';
+    const nm = n.mine===2 ? 'Possível radar móvel' : n.kind===2 ? 'Radar de semáforo' : n.kind===1 && n.len>=Core.SECTION_MIN ? 'Velocidade média' : 'Radar';
     $('nTitle').textContent = n.lim ? `${nm} · ${n.lim} km/h${n.via ? ' (via)' : ''}` : nm;
     $('nSub').textContent = n.lim ? (kmh>n.lim+o.tol ? 'Reduza a velocidade' : 'Você está dentro do limite') : 'Limite não informado';
     $('nDist').innerHTML = ''; $('nDist').append(n.d>=1000 ? (n.d/1000).toFixed(1).replace('.',',') : String(Math.round(n.d/10)*10)); const s=document.createElement('small'); s.textContent = n.d>=1000?'km':'metros'; $('nDist').append(s);
@@ -1189,7 +1275,7 @@ function mapRadars(o, force){
   if (!force && mapRad && mapRad.key===key && Core.dist(mapRad.lat, mapRad.lng, c.lat, c.lng) < 600) return;
   mapRad = { lat:c.lat, lng:c.lng, key };
   const seen = new Set(), list = [];
-  const add = i => { if (seen.has(i) || (R.kind[i]===2 && !o.redLight)) return; seen.add(i); list.push({ lat:R.lat[i], lng:R.lng[i], kind:R.kind[i], lim:R.lim[i] }); };
+  const add = i => { if (seen.has(i) || (R.kind[i]===2 && !o.redLight)) return; seen.add(i); list.push({ lat:R.lat[i], lng:R.lng[i], kind: R.mine && R.mine[i] ? 2+R.mine[i] : R.kind[i], lim:R.lim[i] }); };
   const around = (p, rad, cap) => { const a = []; Core.near(R, p.lat, p.lng, rad, (i, d)=>a.push([d, i])); a.sort((x,y)=>x[0]-y[0]); a.slice(0, cap).forEach(x=>add(x[1])); };
   if (nav && nav.rad) nav.rad.slice(0, 400).forEach(add);
   around(c, 2500, 120);
@@ -1661,7 +1747,7 @@ let lastTouch = 0, lastXY = [0,0]; document.addEventListener('touchend', e=>{ co
 if (NATIVE){ document.body.classList.add('native'); }
 /* ---------- menu lateral e telas ----------
  * Ajustes, Viagens, Tripper e Como usar ficam no menu (☰); cada item abre uma tela própria, e Voltar retorna ao menu. */
-function uiClose(){ if (!$('sndMenu').hidden){ clearTimeout(sndT); $('sndMenu').hidden = true; } document.querySelectorAll('.page.open').forEach(p=>p.classList.remove('open')); $('drawer').classList.remove('open'); $('scrim').classList.remove('open'); hitSync(); }
+function uiClose(){ if (!$('sndMenu').hidden){ clearTimeout(sndT); $('sndMenu').hidden = true; } if (!$('markMenu').hidden){ clearTimeout(markT); $('markMenu').hidden = true; } document.querySelectorAll('.page.open').forEach(p=>p.classList.remove('open')); $('drawer').classList.remove('open'); $('scrim').classList.remove('open'); hitSync(); }
 function openDrawer(){ uiClose(); $('drawer').classList.add('open'); $('scrim').classList.add('open'); hitSync(); }
 function openPage(id){ uiClose(); $(id).classList.add('open'); hitSync(); }
 $('menuBtn').addEventListener('click', openDrawer);
@@ -1677,13 +1763,24 @@ function sndUi(){
   $('sndMenu').querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked', b.dataset.m===m));
 }
 function sndMenu(open){ clearTimeout(sndT); $('sndMenu').hidden = !open; $('sndFab').setAttribute('aria-expanded', !!open); if (open) sndT = setTimeout(()=>sndMenu(false), 8000); hitSync(); }
-$('sndFab').addEventListener('click', e=>{ e.stopPropagation(); unlockAudio(); sndMenu($('sndMenu').hidden); });
+$('sndFab').addEventListener('click', e=>{ e.stopPropagation(); unlockAudio(); if (!$('markMenu').hidden) markMenu(false); sndMenu($('sndMenu').hidden); });
 $('sndMenu').addEventListener('click', e=>{ e.stopPropagation(); const b = e.target.closest('button'); if (!b) return;
   $('oSnd').value = b.dataset.m; $('oSnd').dispatchEvent(new Event('change')); sndMenu(false); });
 $('oSnd').addEventListener('change', ()=>{ sndUi(); say(SND[$('oSnd').value][0]+'.', 2, 'test'); }); // confirma por voz (e corta a fala em curso)
-document.addEventListener('click', ()=>{ if (!$('sndMenu').hidden) sndMenu(false); });
+document.addEventListener('click', ()=>{ if (!$('sndMenu').hidden) sndMenu(false); if (!$('markMenu').hidden) markMenu(false); });
+/* Botão de marcador na tela do mapa: radar fixo, radar móvel ou silenciar o radar que acabou de avisar. */
+let markT = 0;
+function markMenu(open){
+  clearTimeout(markT); $('markMenu').hidden = !open; $('markFab').setAttribute('aria-expanded', !!open);
+  if (open){ const r = muteTarget(); $('markMute').disabled = !r; $('markMuteTxt').textContent = r ? (r.mine ? 'Apaga o radar seu' : 'O radar'+(r.lim ? ' de '+r.lim+' km/h' : '')+' que acabou de avisar') : 'Nenhum radar avisado agora há pouco'; markT = setTimeout(()=>markMenu(false), 8000); }
+  hitSync();
+}
+$('markFab').addEventListener('click', e=>{ e.stopPropagation(); unlockAudio(); if (!$('sndMenu').hidden) sndMenu(false); markMenu($('markMenu').hidden); });
+$('markMenu').addEventListener('click', e=>{ e.stopPropagation(); const b = e.target.closest('button'); if (!b || b.disabled) return; markMenu(false); if (b.dataset.k==='mudo') mineMute(); else mineAdd(b.dataset.k==='movel'); });
+$('mineFix').addEventListener('click', ()=>mineAdd(false)); $('mineMov').addEventListener('click', ()=>mineAdd(true)); $('mineMute').addEventListener('click', mineMute);
+renderMine();
 sndUi();
-document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; openPage(b.dataset.page); }));
+document.querySelectorAll('.mi[data-page]').forEach(b=>b.addEventListener('click', ()=>{ pageFromMap = false; if (b.dataset.page==='pgMine') renderMine(); openPage(b.dataset.page); }));
 document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click', ()=>{ const direct = b.closest('.page').id==='pgSearch' || pageFromMap; pageFromMap = false; uiClose(); if (!direct) openDrawer(); }));
 if (ROUTE){
   $('searchTxt').textContent = 'Para onde vamos?';

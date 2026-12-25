@@ -81,6 +81,31 @@
     for (var i = 1; i <= n; i++) if (i === n || k[i] !== k[s]) { m.set(k[s], [s, i]); s = i; }
     set.index = m; return set;
   }
+  /* Conteúdo BOALI · Boali & co — radares da própria pessoa.
+   * Junta à base os pontos marcados no app (mine: [{ lat, lng, dir (-1 = qualquer sentido), lim, movel }]) e tira os radares
+   * silenciados (mute: [{ lat, lng }], o radar da base a até MUTE_M m do ponto). Devolve um conjunto novo, já ordenado,
+   * com a coluna mine: 0 = da base, 1 = fixo marcado, 2 = móvel marcado. A base não é alterada. */
+  var MUTE_M = 20;
+  function mergeRadars(base, mine, mute) {
+    mine = mine || []; mute = mute || [];
+    var n0 = base.lat.length, keep = [], i, j;
+    for (i = 0; i < n0; i++) {
+      var off = false;
+      for (j = 0; j < mute.length && !off; j++) off = dist(base.lat[i], base.lng[i], mute[j].lat, mute[j].lng) <= MUTE_M;
+      if (!off) keep.push(i);
+    }
+    var n = keep.length + mine.length, lat = new Float64Array(n), lng = new Float64Array(n), kind = new Uint8Array(n), lim = new Uint8Array(n),
+      dir = new Int16Array(n), eLat = new Float64Array(n), eLng = new Float64Array(n), len = new Uint16Array(n), own = new Uint8Array(n);
+    for (j = 0; j < keep.length; j++) {
+      i = keep[j]; lat[j] = base.lat[i]; lng[j] = base.lng[i]; kind[j] = base.kind[i]; lim[j] = base.lim[i]; dir[j] = base.dir[i];
+      eLat[j] = base.eLat[i]; eLng[j] = base.eLng[i]; len[j] = base.len[i];
+    }
+    mine.forEach(function (m, q) {
+      var k = keep.length + q; lat[k] = +m.lat; lng[k] = +m.lng; kind[k] = 0; lim[k] = Math.max(0, Math.min(255, +m.lim || 0));
+      dir[k] = m.dir == null || m.dir < 0 ? -1 : Math.round(m.dir) % 360; own[k] = m.movel ? 2 : 1;
+    });
+    return sortByCell(lat, lng, { kind: kind, lim: lim, dir: dir, eLat: eLat, eLng: eLng, len: len, mine: own });
+  }
   function near(set, lat, lng, r, fn) {
     var span = Math.ceil(r / 500), la = Math.floor(lat * CELL) + 40000, lo = Math.floor(lng * CELL) + 50000;
     for (var a = -span; a <= span; a++) for (var b = -span; b <= span; b++) {
@@ -268,7 +293,7 @@
         }
         if (!ok) return;
       }
-      out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i], len: Rd.len ? Rd.len[i] : 0, via: Rd.limVia ? Rd.limVia[i] : 0 });
+      out.push({ i: i, d: d, kind: Rd.kind[i], lim: Rd.lim[i], len: Rd.len ? Rd.len[i] : 0, via: Rd.limVia ? Rd.limVia[i] : 0, mine: Rd.mine ? Rd.mine[i] : 0 });
     });
     out.sort(function (a, b) { return a.d - b.d; });
     return out;
@@ -280,7 +305,7 @@
    * Semáforo: um aviso só (o de perto só fala se estiver acima do limite).
    * Trecho de velocidade média (SECTION com SECTION_MIN m ou mais): avisa a chegada; o resto é com sectionTrack. */
   var SECTION_MIN = 300;
-  function radarName(r) { return r.kind === 1 ? (r.len >= SECTION_MIN ? 'trecho de velocidade média' : 'radar') : r.kind === 2 ? 'radar de semáforo' : 'radar'; }
+  function radarName(r) { return r.mine === 2 ? 'possível radar móvel' : r.kind === 1 ? (r.len >= SECTION_MIN ? 'trecho de velocidade média' : 'radar') : r.kind === 2 ? 'radar de semáforo' : 'radar'; }
   function alertsFor(list, pos, state, opts) {
     var says = [], kmh = pos.speed * 3.6, seen = new Set();
     var far = Math.max(opts.farMin, pos.speed * opts.farSec), close = Math.max(120, pos.speed * 8);
@@ -773,6 +798,6 @@
     return out + '</gpx>\n';
   }
 
-  var api = { simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
+  var api = { simplify: simplify, tripGpx: tripGpx, sharedPlace: sharedPlace, navIcon: navIcon, navSmall: navSmall, navPoint: navPoint, navBearing: navBearing, navBuild: navBuild, navProgress: navProgress, roundM: roundM, Tripper: Tripper, key: key, dist: dist, bearing: bearing, angDiff: angDiff, offset: offset, parseRadars: parseRadars, mergeRadars: mergeRadars, parseSegments: parseSegments, indexSegments: indexSegments, matchSegment: matchSegment, buildIndex: buildIndex, near: near, radarsAhead: radarsAhead, roadAhead: roadAhead, alertsFor: alertsFor, fillRadarLimits: fillRadarLimits, radarName: radarName, SECTION_MIN: SECTION_MIN, sectionTrack: sectionTrack, parsePortable: parsePortable, distToLine: distToLine, portableAt: portableAt, portableAlert: portableAlert, parseCams: parseCams, camAlerts: camAlerts, CAM_NAME: CAM_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
