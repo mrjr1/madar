@@ -360,6 +360,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <div class="banner ui" id="banner" hidden></div>
   <div class="banner ui clip" id="clipBox" data-edge="top" hidden><span id="clipTxt"></span><button class="btn" id="clipGo" type="button">Ir</button><button class="btn alt" id="clipNo" type="button">Agora não</button></div>
 
+  <div class="banner ui clip" id="contBox" data-edge="top" hidden><span id="contTxt"></span><button class="btn" id="contGo" type="button">Ir</button><button class="btn alt" id="contNo" type="button">Agora não</button></div>
   <div class="banner ui alts" id="altBox" data-edge="top" role="radiogroup" aria-label="Rotas para escolher" hidden></div>
 
   <div class="mid">
@@ -571,6 +572,9 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <div class="pbody"><div class="opts">
     <label class="row">Conectar ao Tripper Pod <input type="checkbox" id="oTrip"></label>
     <p class="help" id="tripInfo" style="margin:0;padding:0">Desligado.</p>
+    <label class="row">Ligar os avisos sozinho quando o Tripper conectar <input type="checkbox" id="oPodAuto" checked></label>
+    <label class="row">Moto desligada: encerrar a viagem
+      <select id="oPodPause"><option value="5">depois de 5 min</option><option value="15" selected>depois de 15 min</option><option value="30">depois de 30 min</option><option value="0">só no botão Parar</option></select></label>
     <label class="row">Tela do Tripper
       <select id="oTripScr"><option value="compass" selected>Bússola</option><option value="speed">Velocímetro</option><option value="clock">Relógio do Pod</option></select></label>
     <label class="row">Linha de baixo na rota
@@ -598,6 +602,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
     <div class="lhead">Como funciona</div>
     <ol class="help">
       <li>Ligue <b>Conectar ao Tripper Pod</b> com o app aberto e, em seguida, ligue a chave da moto. O Pod só aparece no Bluetooth por uns 30 s depois da ignição; se passar, desligue e ligue a chave de novo.</li>
+      <li><b>Liga e encerra com a moto</b>: com a opção do topo ligada, os avisos de radar e a gravação da viagem começam quando o Tripper conecta, sem tocar no celular. Ao desligar a moto, a viagem e a rota esperam o tempo escolhido (parada no posto não quebra nada); depois disso a viagem é guardada e, se havia destino, o app oferece continuar na próxima partida. O app precisa estar aberto ou em segundo plano: se foi fechado na lista de apps, abra-o de novo.</li>
       <li>Na primeira vez, o Pod mostra um PIN de 6 dígitos: digite-o no app. Depois disso o iPhone conecta sozinho sempre que a moto ligar, mesmo com a tela bloqueada (com os avisos de radar ligados).</li>
       <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. Perto de um radar (a 200, 300 ou 500 m, conforme a opção acima), o canto vira um marcador vermelho e a linha de baixo mostra a distância até ele. Acima do limite da via, a seta pisca ou fica amarela.</li>
       <li><b>Sem rota</b>, com os avisos de radar ligados, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
@@ -695,7 +700,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls','oPodAuto','oPodPause'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -1065,6 +1070,7 @@ function tick(){
     $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : movState.on && $('oMovel').checked ? 'Trecho com possível radar móvel' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
   podUpdate(kmh, !!over, n);
+  podPauseTick();
   rainCheck();
 }
 
@@ -1143,6 +1149,40 @@ function podShow(st){
   fab.querySelector('use').setAttribute('href', ok ? '#i-link-on' : '#i-link-off');
   fab.setAttribute('aria-label', 'Tripper Pod: ' + (ok ? 'conectado' : cls==='busy' ? 'conectando' : 'sem conexão'));
 }
+/* Ligar e encerrar com a moto (Conteúdo BOALI · Boali & co).
+ * O Tripper conecta quando a chave liga: com a opção ligada, os avisos de radar e a gravação da viagem começam sozinhos.
+ * Quando ele desconecta (moto desligada), nada para na hora: a viagem e a rota ficam como estão por alguns minutos (opção), para a parada
+ * no posto ou no café não quebrar a viagem. Passado o tempo, e sem a moto ter andado nos últimos 5 minutos, a viagem é guardada e o GPS desliga;
+ * se havia destino, ele fica guardado e o app oferece "Continuar para ..." na próxima partida (até 12 horas depois).
+ * Só funciona com o app ainda na memória do iPhone (aberto ou em segundo plano); se ele foi fechado, é preciso abrir. */
+const CONT = 'seta-continuar';
+let podOff = 0, podDownAt = 0, lastMoveT = 0;
+function podLink(was, st){
+  if (st==='conectado' && was!=='conectado'){
+    podOff = 0; const gap = podDownAt ? Date.now()-podDownAt : 1e9;
+    // queda curta não é partida: ao tocar em Parar (ou ao chegar), o Pod cai e reconecta em segundos para voltar ao relógio
+    if ($('oPodAuto').checked && watchId==null && !sim && gap>45000){ startGps(); logAdd('E', 'avisos ligados sozinhos: o Pod conectou'); say(R ? 'Avisos de radar ligados.' : 'Avisos ligados. A base de radares ainda está carregando.', 1, 'radar'); }
+    if (!navDest) contOffer();
+  } else if (was==='conectado' && st!=='conectado'){ podDownAt = Date.now(); if (watchId==null || sim) return; podOff = Date.now(); logAdd('E', 'Pod desconectou: viagem em espera'); }
+}
+function podPauseTick(){ // chamado a cada leitura do GPS
+  if (fix && fix.speed>3) lastMoveT = Date.now();
+  const min = +$('oPodPause').value;
+  if (!podOff || !min || podState==='conectado' || sim || watchId==null) return;
+  if (Date.now()-podOff < min*60000 || Date.now()-lastMoveT < 300000) return;
+  podOff = 0;
+  if (navDest){ try{ localStorage.setItem(CONT, JSON.stringify({ dest: navAfter || navDest, t: Date.now() })); }catch(e){} }
+  logAdd('E', 'moto desligada há '+min+' min: viagem encerrada'); stopAll();
+}
+function contOffer(){
+  let c = null; try{ c = JSON.parse(localStorage.getItem(CONT)||'null'); }catch(e){}
+  if (!c || !c.dest || Date.now()-c.t > 43200000){ try{ localStorage.removeItem(CONT); }catch(e){} return; }
+  $('contTxt').textContent = 'Continuar para '+c.dest.name+'?'; $('contBox').hidden = false; hitSync();
+  say('Quer continuar para '+c.dest.name+'? Toque em Ir.', 1, 'nav');
+  setTimeout(()=>{ if (!$('contBox').hidden){ $('contBox').hidden = true; hitSync(); } }, 60000);
+}
+$('contGo').addEventListener('click', ()=>{ let c = null; try{ c = JSON.parse(localStorage.getItem(CONT)||'null'); localStorage.removeItem(CONT); }catch(e){} $('contBox').hidden = true; hitSync(); if (c && c.dest) goTo(c.dest); });
+$('contNo').addEventListener('click', ()=>{ try{ localStorage.removeItem(CONT); }catch(e){} $('contBox').hidden = true; hitSync(); });
 let pinAsked = false;
 function askPin(){
   if (pinAsked || podState!=='pin') return;
@@ -1156,7 +1196,7 @@ function askPin(){
   }, 50);
 }
 if (TRIP){
-  TRIP.addListener('state', e=>{ podShow(e.state); if (e.state==='pin') askPin(); if (e.state==='conectado'){ podLast = null; if (fix) tick(); } });
+  TRIP.addListener('state', e=>{ const was = podState; podShow(e.state); podLink(was, e.state); if (e.state==='pin') askPin(); if (e.state==='conectado'){ podLast = null; if (fix) tick(); } });
   TRIP.addListener('log', e=>console.log('[Tripper]', e.line));
   document.addEventListener('visibilitychange', askPin);
   $('oTrip').addEventListener('change', ()=>{ podLast = null; if ($('oTrip').checked) TRIP.start(); else TRIP.stop(); podShow($('oTrip').checked ? podState : 'desligado'); });
@@ -1582,6 +1622,7 @@ function goTo(d, stop){ // stop: parada no caminho; o destino atual fica guardad
   try{ const a = recents().filter(x=>!(x.name===dest.name && Math.abs(x.lat-dest.lat)<1e-4 && Math.abs(x.lng-dest.lng)<1e-4)); a.unshift(dest); localStorage.setItem(DESTS, JSON.stringify(a.slice(0,8))); }catch(e){}
   $('destRes').innerHTML = ''; $('destQ').value = '';
   if (sim) stopAll();
+  try{ localStorage.removeItem(CONT); }catch(e){} $('contBox').hidden = true;
   endNav(); navDest = dest; navAfter = after; lastRoute = 0; navDone = 0; navAuto = false;
   if (after) logAdd('E', 'parada no caminho: '+dest.name+' (depois '+after.name+')');
   if (watchId==null){ startGps(); navWait('Esperando o GPS'); }
