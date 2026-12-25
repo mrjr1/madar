@@ -1,0 +1,9 @@
+{
+ "sha256": "a864690b609415dad06579afd2a06a5530b83c830d09d9ed2039219645e8981e",
+ "bytes": 5930508,
+ "gz_bytes": 3306295,
+ "lines": 160815,
+ "segments": 919771,
+ "built_at": "2026-12-25T19:24:12Z",
+ "source": "Pardal pardal-SP.zip / limites_trechos.csv (ODbL)"
+}
