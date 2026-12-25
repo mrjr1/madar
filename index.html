@@ -521,6 +521,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
   <div class="pbody"><div class="opts">
     <div class="lhead">Mapa</div>
     <label class="row">Mostrar o mapa <input type="checkbox" id="oMap" checked></label>
+    <label class="row onlyNative">Mostrar na tela bloqueada e na Dynamic Island <input type="checkbox" id="oLive" checked></label>
     <label class="row">Depois de arrastar o mapa, voltar para mim
       <select id="oRec"><option value="5">em 5 s</option><option value="8" selected>em 8 s</option><option value="15">em 15 s</option><option value="30">em 30 s</option><option value="0">só no botão</option></select></label>
     <label class="row">Mostrar lombadas no mapa <input type="checkbox" id="oBumps" checked></label>
@@ -701,7 +702,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls','oPodAuto','oPodPause'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall','oRain','oBumps','oTolls','oPodAuto','oPodPause','oLive'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -1071,6 +1072,7 @@ function tick(){
     $('nTitle').textContent = 'Nenhum radar à frente'; $('nSub').textContent = fix.heading==null ? 'Comece a andar para saber o sentido' : movState.on && $('oMovel').checked ? 'Trecho com possível radar móvel' : 'Nos próximos 1,2 km'; $('nDist').textContent=''; box.className='next idle';
   }
   podUpdate(kmh, !!over, n);
+  liveSync(n);
   podPauseTick();
   rainCheck();
 }
@@ -1104,6 +1106,28 @@ async function rainCheck(force){
   }catch(e){ console.warn('chuva', e); rainAt = Date.now()-480000; } // sem internet: tenta de novo em 2 minutos
   finally{ rainBusy = false; }
 }
+
+/* ---------- tela bloqueada e Dynamic Island (Conteúdo BOALI · Boali & co) ----------
+ * Atividade ao Vivo do iOS: com rota, a seta, a distância e a instrução da próxima manobra, com a chegada (ou o radar, quando há um a até 600 m);
+ * sem rota, o limite da via e o próximo radar. Só manda quando o conteúdo muda, e no máximo a cada 3 s (na hora, se a manobra mudou).
+ * O iOS só deixa começar com o app na frente: se os avisos ligaram em segundo plano, ela aparece na primeira vez que o app for aberto. */
+const LIVE = NATIVE ? CAP.registerPlugin('Live') : null;
+let liveKey = '', liveAt = 0, liveOn = false, liveFail = 0;
+function liveSync(n){
+  if (!LIVE || !$('oLive').checked || Date.now()<liveFail) return;
+  const routed = !!(navDest && nav && !$('navBox').hidden), kmh = fix ? Math.round(fix.speed*3.6) : 0;
+  const st = routed ? { dest: navDest.name, arrow: $('navArw').textContent, dist: $('navDist').textContent, text: $('navTxt').textContent, eta: $('etaT').textContent+' · '+$('etaS').textContent.split(' · ').slice(1).join(' · ') }
+    : { dest: '', arrow: curLim ? String(curLim.lim) : '–', dist: n ? fmtD(n.d) : '', text: n ? $('nTitle').textContent : 'Nenhum radar à frente', eta: curLim ? 'Limite da via: '+curLim.lim+' km/h' : 'Avisos de radar ligados' };
+  st.radar = routed && n && n.d<=600 ? (n.mine===2 ? 'Possível radar móvel' : 'Radar')+' a '+fmtD(n.d)+(n.lim ? ' · '+n.lim+' km/h' : '') : '';
+  st.over = !!isOver;
+  const k = JSON.stringify(st), head = st.dest+'|'+st.arrow+'|'+st.text+'|'+st.over+'|'+!!st.radar;
+  if (k===liveKey || (Date.now()-liveAt<3000 && head===liveSync.head)) return;
+  liveKey = k; liveAt = Date.now(); liveSync.head = head;
+  LIVE.set(st).then(r=>{ liveOn = !!(r && r.ok); if (!liveOn){ liveKey = ''; liveFail = Date.now()+(document.hidden ? 30000 : 300000); logAdd('E', 'tela bloqueada: '+((r && r.why) || 'não mostrou')); } }).catch(()=>{ liveKey = ''; liveFail = Date.now()+300000; });
+}
+function liveEnd(){ liveKey = ''; liveFail = 0; if (LIVE){ liveOn = false; LIVE.end().catch(()=>{}); } }
+document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && !liveOn) liveFail = 0; }); // app na frente: pode tentar começar de novo
+if (LIVE) $('oLive').addEventListener('change', ()=>{ if ($('oLive').checked){ liveFail = 0; if (fix && (watchId!=null || sim)) tick(); } else liveEnd(); });
 
 /* ---------- Tripper Pod ----------
  * As telas são montadas em core.js (Core.Tripper); o plugin nativo envia e repete a cada 1,5 s. */
@@ -1334,6 +1358,7 @@ function stopAll(keepNav){
   try{ wake && wake.release(); }catch(e){} wake=null;
   $('go').textContent='Ligar avisos de radar'; $('go').className='btn'; $('simT').textContent='Simular';
   if (TRIP) podSend(null);
+  liveEnd();
   mapSync();
   $('gpsPill').textContent='GPS desligado'; $('gpsPill').className='pill';
   // painel de volta ao estado parado

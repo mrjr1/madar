@@ -20,6 +20,10 @@
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		5E7A5E7A00000000000000A4 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A5E7A00000000000000A1 /* ShareViewController.swift */; };
 		5E7A5E7A00000000000000A5 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5E7A5E7A00000000000000A3 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7A1A05100000000000000A4 /* LiveWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A1A05100000000000000A1 /* LiveWidget.swift */; };
+		A7A1A05100000000000000A5 /* Live.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A7A1A05100000000000000A3 /* Live.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A7A1A05100000000000000B2 /* LiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A1A05100000000000000B1 /* LiveAttributes.swift */; };
+		A7A1A05100000000000000B3 /* LiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A1A05100000000000000B1 /* LiveAttributes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,6 +33,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 5E7A5E7A00000000000000A7;
 			remoteInfo = Share;
+		};
+		A7A1A05100000000000000AC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A7A1A05100000000000000A7;
+			remoteInfo = Live;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -40,6 +51,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				5E7A5E7A00000000000000A5 /* Share.appex in Embed Foundation Extensions */,
+				A7A1A05100000000000000A5 /* Live.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -62,6 +74,10 @@
 		5E7A5E7A00000000000000A1 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		5E7A5E7A00000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5E7A5E7A00000000000000A3 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7A1A05100000000000000A1 /* LiveWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWidget.swift; sourceTree = "<group>"; };
+		A7A1A05100000000000000A2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A7A1A05100000000000000A3 /* Live.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Live.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7A1A05100000000000000B1 /* LiveAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveAttributes.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -80,6 +96,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A7A1A05100000000000000A9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -88,6 +111,7 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				5E7A5E7A00000000000000A6 /* Share */,
+				A7A1A05100000000000000A6 /* Live */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -97,6 +121,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				5E7A5E7A00000000000000A3 /* Share.appex */,
+				A7A1A05100000000000000A3 /* Live.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -106,6 +131,7 @@
 			children = (
 				9575E846302683BC004C1ED7 /* CapacitorView.swift */,
 				A7A1A05000000000000000A1 /* Atalhos.swift */,
+				A7A1A05100000000000000B1 /* LiveAttributes.swift */,
 				9575E844302683A6004C1ED7 /* App.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -128,6 +154,15 @@
 			path = Share;
 			sourceTree = "<group>";
 		};
+		A7A1A05100000000000000A6 /* Live */ = {
+			isa = PBXGroup;
+			children = (
+				A7A1A05100000000000000A1 /* LiveWidget.swift */,
+				A7A1A05100000000000000A2 /* Info.plist */,
+			);
+			path = Live;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -144,6 +179,7 @@
 			);
 			dependencies = (
 				5E7A5E7A00000000000000AD /* PBXTargetDependency */,
+				A7A1A05100000000000000AD /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -170,6 +206,23 @@
 			productReference = 5E7A5E7A00000000000000A3 /* Share.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A7A1A05100000000000000A7 /* Live */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7A1A05100000000000000B0 /* Build configuration list for PBXNativeTarget "Live" */;
+			buildPhases = (
+				A7A1A05100000000000000A8 /* Sources */,
+				A7A1A05100000000000000A9 /* Frameworks */,
+				A7A1A05100000000000000AA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Live;
+			productName = Live;
+			productReference = A7A1A05100000000000000A3 /* Live.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -185,6 +238,10 @@
 						ProvisioningStyle = Automatic;
 					};
 					5E7A5E7A00000000000000A7 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+					A7A1A05100000000000000A7 = {
 						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
@@ -208,6 +265,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				5E7A5E7A00000000000000A7 /* Share */,
+				A7A1A05100000000000000A7 /* Live */,
 			);
 		};
 /* End PBXProject section */
@@ -232,6 +290,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A7A1A05100000000000000AA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -243,6 +308,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				A7A1A05000000000000000A2 /* Atalhos.swift in Sources */,
+				A7A1A05100000000000000B2 /* LiveAttributes.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -255,6 +321,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A7A1A05100000000000000A8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7A1A05100000000000000A4 /* LiveWidget.swift in Sources */,
+				A7A1A05100000000000000B3 /* LiveAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -262,6 +337,11 @@
 			isa = PBXTargetDependency;
 			target = 5E7A5E7A00000000000000A7 /* Share */;
 			targetProxy = 5E7A5E7A00000000000000AC /* PBXContainerItemProxy */;
+		};
+		A7A1A05100000000000000AD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A7A1A05100000000000000A7 /* Live */;
+			targetProxy = A7A1A05100000000000000AC /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -476,6 +556,54 @@
 			};
 			name = Release;
 		};
+		A7A1A05100000000000000AE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Live/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.setaaseta.ios.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A7A1A05100000000000000AF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Live/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.setaaseta.ios.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -502,6 +630,15 @@
 			buildConfigurations = (
 				5E7A5E7A00000000000000AE /* Debug */,
 				5E7A5E7A00000000000000AF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7A1A05100000000000000B0 /* Build configuration list for PBXNativeTarget "Live" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7A1A05100000000000000AE /* Debug */,
+				A7A1A05100000000000000AF /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

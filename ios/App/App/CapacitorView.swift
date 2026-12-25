@@ -5,6 +5,7 @@ import AVFoundation
 import CoreBluetooth
 import MapKit
 import CallKit
+import ActivityKit
 import WebKit
 
 public struct CapacitorView: UIViewControllerRepresentable {
@@ -30,6 +31,7 @@ class RadarBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(InboxPlugin())
         bridge?.registerPluginInstance(TripLogPlugin())
         bridge?.registerPluginInstance(CallsPlugin())
+        bridge?.registerPluginInstance(LivePlugin())
     }
 }
 
@@ -621,6 +623,67 @@ public class CallsPlugin: CAPPlugin, CAPBridgedPlugin, CXCallObserverDelegate {
 
     @objc func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(self.state()) }
+    }
+}
+
+// MARK: - Atividade ao Vivo (tela bloqueada e Dynamic Island)
+
+/// Conteúdo BOALI · Boali & co — mostra a próxima manobra (ou o próximo radar) na tela bloqueada e na Dynamic Island.
+/// A página manda o conteúdo pronto (set) e encerra (end); a extensão "Live" desenha (Live/LiveWidget.swift).
+/// O iOS só deixa COMEÇAR uma atividade com o app na frente; depois disso ela pode ser atualizada em segundo plano.
+/// Precisa do iOS 16.2; em versões anteriores, set responde ok = false e nada aparece.
+@objc(LivePlugin)
+public class LivePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "LivePlugin"
+    public let jsName = "Live"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func set(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(["ok": false, "why": "iOS antigo"]); return }
+        let dest = call.getString("dest") ?? ""
+        let state = SetaLiveAttributes.ContentState(
+            arrow: call.getString("arrow") ?? "", dist: call.getString("dist") ?? "", text: call.getString("text") ?? "",
+            eta: call.getString("eta") ?? "", radar: call.getString("radar") ?? "", over: call.getBool("over") ?? false)
+        Task {
+            let why = await LiveHolder.shared.set(dest: dest, state: state)
+            call.resolve(["ok": why.isEmpty, "why": why])
+        }
+    }
+
+    @objc func end(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else { call.resolve(); return }
+        Task { await LiveHolder.shared.end(); call.resolve() }
+    }
+}
+
+/// Guarda a atividade em curso. Uma só por vez: se o destino muda, a anterior é encerrada e outra começa.
+@available(iOS 16.2, *)
+actor LiveHolder {
+    static let shared = LiveHolder()
+    private var activity: Activity<SetaLiveAttributes>?
+
+    /// Devolve "" se deu certo, ou o motivo de não ter mostrado.
+    func set(dest: String, state: SetaLiveAttributes.ContentState) async -> String {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return "Atividades ao Vivo desligadas nos Ajustes" }
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(180))
+        if let a = activity, a.activityState == .active, a.attributes.dest == dest {
+            await a.update(content)
+            return ""
+        }
+        for a in Activity<SetaLiveAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } // a anterior, ou sobra de outra execução
+        activity = nil
+        do {
+            activity = try Activity.request(attributes: SetaLiveAttributes(dest: dest), content: content, pushType: nil)
+            return ""
+        } catch { return error.localizedDescription }
+    }
+
+    func end() async {
+        for a in Activity<SetaLiveAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+        activity = nil
     }
 }
 
