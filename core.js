@@ -586,6 +586,7 @@
     return out;
   }
   var Tripper = { crc16: crc16, withCrc: withCrc, dist: podDist, ring: podRing, nav: podNav, compass: podCompass, sector: podSector, testSteps: podTestSteps,
+    call: function () { return withCrc([0x40, 0x05]); }, // chamada recebida: telefone verde na tela inteira (visto em vídeo); sai ao reenviar a tela anterior
     STRAIGHT: 0x09, DEPART: 0x3C, REROUTE: 0x1C };
 
 

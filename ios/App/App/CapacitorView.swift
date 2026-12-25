@@ -4,6 +4,7 @@ import Capacitor
 import AVFoundation
 import CoreBluetooth
 import MapKit
+import CallKit
 import WebKit
 
 public struct CapacitorView: UIViewControllerRepresentable {
@@ -28,6 +29,7 @@ class RadarBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MapPlugin())
         bridge?.registerPluginInstance(InboxPlugin())
         bridge?.registerPluginInstance(TripLogPlugin())
+        bridge?.registerPluginInstance(CallsPlugin())
     }
 }
 
@@ -580,6 +582,39 @@ public class InboxPlugin: CAPPlugin, CAPBridgedPlugin {
             let pb = UIPasteboard.general
             call.resolve(["text": pb.string ?? pb.url?.absoluteString ?? ""])
         }
+    }
+}
+
+// MARK: - Chamada recebida
+
+/// Conteúdo BOALI · Boali & co — avisa a página quando há uma chamada tocando, para o Tripper Pod mostrar o telefone.
+/// Usa o CXCallObserver, que só informa o estado da chamada (tocando, atendida, encerrada): não dá número nem nome,
+/// e não pede permissão. Funciona com o app em segundo plano enquanto o GPS ou o Bluetooth o mantêm acordado.
+@objc(CallsPlugin)
+public class CallsPlugin: CAPPlugin, CAPBridgedPlugin, CXCallObserverDelegate {
+    public let identifier = "CallsPlugin"
+    public let jsName = "Calls"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)
+    ]
+    private let observer = CXCallObserver()
+
+    override public func load() {
+        observer.setDelegate(self, queue: DispatchQueue.main)
+    }
+
+    private func state() -> [String: Any] {
+        let calls = observer.calls
+        return ["ringing": calls.contains { !$0.isOutgoing && !$0.hasConnected && !$0.hasEnded },
+                "active": calls.contains { $0.hasConnected && !$0.hasEnded }]
+    }
+
+    public func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        notifyListeners("call", data: state())
+    }
+
+    @objc func status(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.state()) }
     }
 }
 

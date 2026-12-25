@@ -539,6 +539,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <select id="oTripOver"><option value="blink" selected>Pisca em vermelho</option><option value="yellow">Fica amarela</option><option value="off">Não muda</option></select></label>
     <label class="row">Mostrar o próximo passo no canto quando a manobra seguinte vier em até
       <select id="oTripNext"><option value="150">150 m</option><option value="250">250 m</option><option value="300" selected>300 m</option><option value="500">500 m</option><option value="1000">1 km</option><option value="0">Nunca</option></select></label>
+    <label class="row">Mostrar chamada recebida no Tripper <input type="checkbox" id="oTripCall" checked></label>
     <label class="row">Mostrar radar no Tripper <input type="checkbox" id="oTripRad" checked></label>
     <label class="row">Distância do aviso de radar no Tripper
       <select id="oTripRadD"><option value="200">200 m</option><option value="300" selected>300 m</option><option value="500">500 m</option></select></label>
@@ -557,6 +558,7 @@ try{ var h=document.documentElement, t=localStorage.getItem('radar-sp-theme')||'
       <li><b>Com rota</b> (toque em "Para onde vamos?" no topo do mapa): o Pod mostra a seta da próxima manobra, a distância até ela, a manobra seguinte no canto e, embaixo, a hora de chegada. Perto de um radar (a 200, 300 ou 500 m, conforme a opção acima), o canto vira um marcador vermelho e a linha de baixo mostra a distância até ele. Acima do limite da via, a seta pisca ou fica amarela.</li>
       <li><b>Sem rota</b>, com os avisos de radar ligados, o Pod mostra a tela escolhida acima e, perto de um radar, a distância até ele. Sem GPS ligado, ele mostra o próprio relógio.</li>
       <li>Para testar parado: escolha um destino e, no menu, toque em <b>Simular</b>. O app percorre a rota e manda as setas para o Pod.</li>
+      <li><b>Chamada</b>: quando o telefone toca, o Pod mostra um telefone verde até você atender ou a chamada cair. O app só sabe que está tocando; não lê quem liga.</li>
       <li><b>Velocímetro</b>: o número grande é a sua velocidade (o Pod escreve "m", mas é km/h) e o de baixo é o limite da via. A seta pisca ou fica amarela quando você passa do limite.</li>
       <li>Ao trocar para <b>Relógio</b> ou tocar em <b>Parar</b>, o Pod desconecta em uns 5 s e reconecta já no relógio: é o jeito que ele tem de voltar.</li>
     </ol>
@@ -645,7 +647,7 @@ let spokenLim = null, lastLimSay = 0, overSince = 0, lastOverSay = 0;
 const alertState = new Map();
 
 /* ---------- ajustes ---------- */
-const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt'];
+const OPT_IDS = ['oSnd','oLimit','oOver','oRed','oMovel','oCam','oEst','oTol','oFar','oTrip','oTripScr','oTripRad','oToll','oHwy','oMap','oRec','oRate','oTripBot','oTripNight','oTripFill','oTripIco','oTripOver','oTripRadD','oTripNext','oAuto','oClip','oAlt','oTripCall'];
 function loadOpts(){ try{ const o = JSON.parse(localStorage.getItem('radar-sp-opts')||'{}'); if (o.oSnd===undefined && o.oVoice===false) o.oSnd = 'off'; // opção antiga "Voz ligada"
   OPT_IDS.forEach(id=>{ if(o[id]===undefined) return; const el=$(id); el.type==='checkbox'?el.checked=o[id]:el.value=o[id]; }); }catch(e){} }
 function saveOpts(){ try{ const o={}; OPT_IDS.forEach(id=>{const el=$(id); o[id]=el.type==='checkbox'?el.checked:el.value;}); localStorage.setItem('radar-sp-opts',JSON.stringify(o)); }catch(e){} }
@@ -1014,7 +1016,7 @@ function tick(){
 
 /* ---------- Tripper Pod ----------
  * As telas são montadas em core.js (Core.Tripper); o plugin nativo envia e repete a cada 1,5 s. */
-let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0;
+let podState = 'desligado', podSec = null, podLast = null, podTestUntil = 0, callUntil = 0;
 function podSend(bytes){
   const k = bytes ? bytes.join(',') : null;
   if (k === podLast) return; podLast = k;
@@ -1027,6 +1029,7 @@ function podUpdate(kmh, over, n){
     fill = +$('oTripFill').value, rIco = parseInt($('oTripIco').value, 16), ov = over ? ({ blink:0x40, yellow:0x50 })[$('oTripOver').value] || 0 : 0, // acima do limite: seta piscando (40) ou amarela (50)
     // preenchimento da seta e ícone do radar (Menu › Tripper Pod)
     radD = +$('oTripRadD').value || 300; // a quantos metros o radar aparece no Pod (200, 300 ou 500)
+  if (Date.now() < callUntil) return podSend(T.call()); // telefone tocando: a tela do Pod é o telefone
   if (!fix || (watchId==null && !sim)) return podSend(null);
   if (navInfo){ // rota: a seta é a tela principal; o radar entra no canto e na linha de baixo
     const radar = $('oTripRad').checked && n && n.d <= radD && !navInfo.wait, bot = $('oTripBot').value;
@@ -1084,6 +1087,17 @@ if (TRIP){
     setTimeout(()=>{ podTestUntil = 0; podLast = null; if (fix && (watchId!=null||sim)) tick(); else podSend(null); }, 8100);
   });
   if ($('oTrip').checked){ TRIP.start(); podShow('ligando o Bluetooth'); }
+  /* Chamada recebida (Conteúdo BOALI · Boali & co): enquanto o telefone toca, o Pod mostra o telefone verde; ao atender ou desligar, volta a tela de antes.
+   * O plugin Calls só diz se há chamada tocando (não lê número nem nome). Por segurança, a tela do telefone dura no máximo 45 s. */
+  const CALLS = CAP.registerPlugin('Calls'); let callT = 0;
+  const callSet = ring => {
+    clearTimeout(callT); const was = Date.now() < callUntil; callUntil = ring ? Date.now()+45000 : 0;
+    if (ring === was) return;
+    logAdd('E', ring ? 'chamada tocando' : 'chamada: fim do toque'); podLast = null;
+    if (ring){ podSend(Core.Tripper.call()); callT = setTimeout(()=>callSet(false), 45500); }
+    else if (fix && (watchId!=null || sim)) tick(); else { podLast = 'x'; podSend(null); }
+  };
+  CALLS.addListener('call', e=>{ if (Date.now() < podTestUntil) return; callSet(!!e.ringing && $('oTrip').checked && $('oTripCall').checked && podState==='conectado'); });
 }
 
 /* ---------- teste de campos do Pod (Conteúdo BOALI · Boali & co) ----------
