@@ -1,0 +1,43 @@
+{
+ "built_at": "2027-01-01T15:54:33Z",
+ "radars": 5221,
+ "release": "https://github.com/murkiriel/pardal/releases/download/dados-2027-01-01/",
+ "files": {
+  "r": {
+   "file": "radares-SP.csv",
+   "sha256": "86d415129d3108585bc502f7d336bfad02bf78f3c6d0e3de6beafd91f1934af1",
+   "bytes": 229919
+  },
+  "p": {
+   "file": "radar_portatil-SP.csv",
+   "sha256": "af094c23cb9bce5362328cee321e6f7423d3fcb6f49bf38c06d07968ea016ee7",
+   "bytes": 32621
+  },
+  "c": {
+   "file": "cameras-SP.csv",
+   "sha256": "5699211cbbdc474e31090f08ad0408bc479b46d5d3c9b87b515e6c8e1749077c",
+   "bytes": 69344
+  },
+  "b": {
+   "file": "lombadas-SP.csv",
+   "sha256": "01bcd315447b0b7603c86a5bfd6bfd2f1aa130d5c7ec858267be7b52be66a719",
+   "bytes": 985840
+  },
+  "t": {
+   "file": "pedagios-SP.csv",
+   "sha256": "b8e7cde475205f3d02c6e35833106fd07d30b428f7b591861de574a4ca88272f",
+   "bytes": 12123
+  },
+  "s": {
+   "file": "trechos-SP.bin.gz",
+   "sha256": "58d78c86b4d0846bc9052885d0d11e1775250c2ab3758a09dad57be70f4670a9",
+   "bytes": 3306799
+  },
+  "m": {
+   "file": "moto-SP.json",
+   "sha256": "99320ca93dc3d3e615c7bf5117e7819980cb3a5f41c0766572392a6235ca9a1b",
+   "bytes": 31568
+  }
+ },
+ "source": "Pardal (ODbL): https://github.com/Murkiriel/pardal; pistas proibidas para moto: \u00a9 colaboradores do OpenStreetMap (ODbL)"
+}
